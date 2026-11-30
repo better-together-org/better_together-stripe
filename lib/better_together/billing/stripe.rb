@@ -10,6 +10,6 @@ require 'better_together/billing/stripe/railtie' if defined?(Rails::Railtie)
 
 # Loads the adapter and registers it. Safe to call again.
 def (BetterTogether::StripeGem).load_and_register!
-  require 'better_together/billing/stripe/adapter'
+  %w[client errors catalog lookups adapter].each { |name| require "better_together/billing/stripe/#{name}" }
   BetterTogether::Billing::Stripe.register!
 end

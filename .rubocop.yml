@@ -1,0 +1,41 @@
+# Mirrors Community Engine's .rubocop.yml (plugins, target Ruby, RSpec relaxations) without its repo-specific excludes.
+AllCops:
+  Exclude:
+    - 'bin/*'
+    - 'vendor/**/*'
+    - 'tmp/**/*'
+    - 'worktrees/**/*'
+  NewCops: enable
+  TargetRubyVersion: 3.4
+  SuggestExtensions: false
+plugins:
+  - rubocop-rails
+  - rubocop-rspec
+  - rubocop-rspec_rails
+
+RSpec/ExampleLength:
+  Enabled: false
+RSpec/NestedGroups:
+  Max: 5
+RSpec/MultipleExpectations:
+  Enabled: false
+RSpec/MultipleMemoizedHelpers:
+  Enabled: false
+RSpec/ContextWording:
+  Enabled: false
+RSpec/MessageSpies:
+  Enabled: false
+RSpec/LetSetup:
+  Enabled: false
+RSpec/EmptyExampleGroup:
+  Enabled: false
+
+Style/Documentation:
+  Enabled: false
+Metrics/MethodLength:
+  Max: 20
+Metrics/ModuleLength:
+  Exclude:
+    - 'spec/**/*'
+Layout/LineLength:
+  Max: 140

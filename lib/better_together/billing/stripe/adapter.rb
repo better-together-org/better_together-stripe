@@ -18,6 +18,12 @@ module BetterTogether
       # Stripe behind the Community Engine processor contract. Capabilities are added stage by stage
       # (catalog, checkout, webhooks, refunds, portal); until then it advertises none and refuses them all.
       class Adapter < BetterTogether::Billing::ProcessorAdapter
+        # `client_factory` is called with the context and `lookup:` and returns a Stripe client; specs pass a fake.
+        def initialize(client_factory: Client.method(:build))
+          super()
+          @client_factory = client_factory
+        end
+
         # Fields Stripe changes after creating the object. Prices are immutable, so amounts are create-only.
         FIELD_RULES = {
           name: :updatable, description: :updatable, active: :updatable,
@@ -26,12 +32,30 @@ module BetterTogether
 
         def processor_name = :stripe
 
-        def capabilities = []
+        def capabilities = %i[catalog_sync lookups]
 
         # Pay's ingestion allow-list, matched by prefix. Grows with the webhook stage (B3).
         def webhook_event_types = []
 
         def field_rules(_resource = :plan) = FIELD_RULES
+
+        def lookup_kinds = Lookups::KINDS
+
+        def sync_catalog_item(context:, item:, idempotency_key:)
+          Errors.guard { Catalog.new(client(context)).sync(item:, idempotency_key:) }
+        end
+
+        def fetch_price(context:, processor_price_id:)
+          Errors.guard { Catalog.new(client(context)).price(processor_price_id) }
+        end
+
+        def fetch_product(context:, processor_product_id:)
+          Errors.guard { Catalog.new(client(context)).product(processor_product_id) }
+        end
+
+        def lookup(context:, kind:, search: nil, scope: {}, limit: 25)
+          Errors.guard { Lookups.new(client(context, lookup: true)).call(kind:, search:, scope:, limit:) }
+        end
 
         # What Pay delivers for Stripe is a ::Stripe::Event, not a Hash.
         def normalize_webhook(vendor_event)
@@ -56,6 +80,10 @@ module BetterTogether
         def process_event(event:, context:) # rubocop:disable Lint/UnusedMethodArgument
           BetterTogether::Billing::EventResult.new(status: :ignored, message: "stripe #{event.event_type} is not handled yet")
         end
+
+        private
+
+        def client(context, lookup: false) = @client_factory.call(context, lookup:)
       end
     end
   end
