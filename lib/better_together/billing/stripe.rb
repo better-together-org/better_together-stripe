@@ -1,0 +1,15 @@
+# frozen_string_literal: true
+
+require 'better_together'
+require 'pay'
+require 'stripe'
+require 'better_together/billing/stripe/version'
+# Nothing here may reopen BetterTogether::Billing: core defines it through Zeitwerk and a plain
+# `module Billing` loaded first would hide it. The classes load from the railtie, once Rails has booted.
+require 'better_together/billing/stripe/railtie' if defined?(Rails::Railtie)
+
+# Loads the adapter and registers it. Safe to call again.
+def (BetterTogether::StripeGem).load_and_register!
+  require 'better_together/billing/stripe/adapter'
+  BetterTogether::Billing::Stripe.register!
+end

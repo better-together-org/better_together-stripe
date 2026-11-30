@@ -1,0 +1,11 @@
+docker-env.conf
+.env
+.env.*
+tmp/
+log/
+logs/
+.git/
+coverage/
+node_modules/
+.bundle/
+*.gem
