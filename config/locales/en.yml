@@ -1,0 +1,5 @@
+en:
+  better_together:
+    billing:
+      stripe:
+        tax_line: Tax

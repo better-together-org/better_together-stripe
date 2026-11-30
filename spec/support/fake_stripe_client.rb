@@ -6,6 +6,7 @@ class FakeStripeClient
   Resource = Struct.new(:calls, :builder, :listing) do
     def create(params, opts = {}) = record(:create, params, opts) { builder.call(params.merge(id: next_id)) }
     def update(id, params, opts = {}) = record(:update, params, opts, id) { builder.call(params.merge(id:)) }
+    def expire(id, params, opts = {}) = record(:expire, params, opts, id) { builder.call(id:, status: 'expired') }
     def retrieve(id, *) = record(:retrieve, {}, {}, id) { builder.call(id:) }
     def list(params = {}, *) = record(:list, params, {}) { ::Stripe::ListObject.construct_from(data: listing.call(params)) }
 
@@ -22,12 +23,17 @@ class FakeStripeClient
     end
   end
 
-  attr_reader :products, :prices
+  Checkout = Struct.new(:sessions)
 
-  def initialize(product: nil, price_list: [], product_list: [])
+  attr_reader :products, :prices, :customers, :checkout
+
+  def initialize(product: nil, price_list: [], product_list: [], session: {})
     @stored_product = product
     @products = Resource.new([], method(:build_product), ->(_) { product_list })
     @prices = Resource.new([], method(:build_price), ->(_) { price_list })
+    @customers = Resource.new([], ->(attrs) { ::Stripe::Customer.construct_from({ object: 'customer' }.merge(attrs)) }, ->(_) { [] })
+    @session = session
+    @checkout = Checkout.new(Resource.new([], method(:build_session), ->(_) { [] }))
   end
 
   def v1 = self
@@ -37,6 +43,12 @@ class FakeStripeClient
   def build_product(attrs)
     base = @stored_product || {}
     ::Stripe::Product.construct_from({ object: 'product', active: true, metadata: {} }.merge(base).merge(attrs))
+  end
+
+  def build_session(attrs)
+    base = { object: 'checkout.session', status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.test/c/pay',
+             expires_at: 1.hour.from_now.to_i }
+    ::Stripe::Checkout::Session.construct_from(base.merge(@session).merge(attrs))
   end
 
   def build_price(attrs)
