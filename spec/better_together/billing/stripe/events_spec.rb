@@ -26,6 +26,8 @@ RSpec.describe BetterTogether::Billing::Stripe::Events do
     create(:better_together_billing_event, processor: 'stripe', event_type:, attempt_count: attempts, payload:)
   end
 
+  let(:pay_customer) { Pay::Customer.create!(owner: buyer, platform: host_platform, processor: 'stripe', processor_id: 'cus_1') }
+
   before { BetterTogether::Billing.register_processor(:stripe, -> { stripe_adapter }) }
 
   def run = stripe_adapter.process_event(event:, context:)
@@ -36,7 +38,7 @@ RSpec.describe BetterTogether::Billing::Stripe::Events do
     it 'settles the payment from what Stripe says, with the charge as its reference' do
       result = run
 
-      expect(result).to have_attributes(status: :processed, outcome_kind: :payment_succeeded, subject: payment)
+      expect(result).to have_attributes(status: :processed, outcome_kind: :payment_succeeded, subject: payment.order)
       expect(payment.reload).to have_attributes(status: 'succeeded', processor_reference: 'ch_1', amount_cents: 4500)
       expect(order.reload.status).to eq('paid')
     end
@@ -85,6 +87,46 @@ RSpec.describe BetterTogether::Billing::Stripe::Events do
       payment.update!(processor_session_reference: 'cs_other')
 
       expect(run.status).to eq(:ignored)
+    end
+
+    it 'links the Pay charge once Pay has mirrored it, without waiting' do
+      event.update!(attempt_count: 0)
+      charge = Pay::Charge.create!(customer: pay_customer, processor_id: 'ch_1', amount: 4500)
+
+      expect(run.status).to eq(:processed)
+      expect(payment.reload.pay_charge).to eq(charge)
+    end
+
+    it 'does not link a Pay charge that belongs to another platform' do
+      other = create(:better_together_platform)
+      stranger = Pay::Customer.create!(owner: create(:better_together_person), platform: other, processor: 'stripe', processor_id: 'cus_2')
+      Pay::Charge.create!(customer: stranger, processor_id: 'ch_1', amount: 4500)
+
+      expect(run.status).to eq(:processed)
+      expect(payment.reload.pay_charge).to be_nil
+    end
+
+    it 'binds a mirrored subscription to the order that bought it' do
+      subscription = Pay::Subscription.create!(customer: pay_customer, name: 'default', processor_id: 'sub_1', processor_plan: 'price_1',
+                                               status: 'active')
+      allow(BetterTogether::Billing::Subscriptions::Adopt).to receive(:call)
+      fake = FakeStripeClient.new(session: session.merge(mode: 'subscription', subscription: 'sub_1', payment_intent: nil))
+      adapter = BetterTogether::Billing::Stripe::Adapter.new(client_factory: ->(_context, **) { fake })
+
+      expect(adapter.process_event(event:, context:)).to have_attributes(status: :processed, outcome_kind: :subscription_started)
+      expect(BetterTogether::Billing::Subscriptions::Adopt).to have_received(:call).with(pay_subscription: subscription,
+                                                                                         order: payment.order)
+    end
+
+    it 'alerts the operators when core refuses to adopt the subscription' do
+      Pay::Subscription.create!(customer: pay_customer, name: 'default', processor_id: 'sub_1', processor_plan: 'price_1', status: 'active')
+      allow(BetterTogether::Billing::Subscriptions::Adopt).to receive(:call).and_raise(
+        BetterTogether::Billing::Subscriptions::Adopt::Refused, 'no'
+      )
+      fake = FakeStripeClient.new(session: session.merge(mode: 'subscription', subscription: 'sub_1', payment_intent: nil))
+      adapter = BetterTogether::Billing::Stripe::Adapter.new(client_factory: ->(_context, **) { fake })
+
+      expect(adapter.process_event(event:, context:)).to have_attributes(status: :alerted, message: 'no')
     end
 
     it 'waits for Pay to mirror a subscription before binding it to the order' do

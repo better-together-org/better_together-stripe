@@ -2,6 +2,11 @@
 
 # Community Engine's own spec setup (dummy app, factories, helpers) comes from the pinned better_together checkout
 # that Bundler resolves, so the specs always run against the CE commit in Gemfile.lock.
+# Core mounts Pay's webhook routes while the app boots, and only when billing is switched on and a Pay processor gem is
+# installed. CE's own bundle has no Stripe gem, so its specs never see them; this gem does, so switch billing on first.
+ENV['BT_BILLING_ENABLED'] ||= 'true'
+ENV['BT_BILLING_DEFAULT_CURRENCY'] ||= 'USD'
+
 better_together_path = Gem.loaded_specs.fetch('better_together').full_gem_path
 
 $LOAD_PATH.unshift(File.expand_path('spec', better_together_path))

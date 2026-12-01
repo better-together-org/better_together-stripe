@@ -136,7 +136,7 @@ module BetterTogether
         def waiting(reason) = EventResult.new(status: :retry, retry_reason: reason)
 
         def done(status, kind, payment, message = nil)
-          EventResult.new(status:, outcome_kind: kind, subject: payment, billable_owner: payment.order.buyer, message:)
+          EventResult.new(status:, outcome_kind: kind, subject: payment.order, billable_owner: payment.order.buyer, message:)
         end
       end
     end
