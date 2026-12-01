@@ -15,6 +15,16 @@ RSpec.describe BetterTogether::Billing::Stripe::Adapter do
   it_behaves_like 'a conforming processor adapter'
   it_behaves_like 'an adapter that ingests webhooks'
 
+  it 'subscribes to the payment events it handles and tells core which platform and customer an event is for' do
+    expect(adapter.webhook_event_types).to include('stripe.checkout.session.completed', 'stripe.payment_intent.payment_failed')
+    event = Stripe::Event.construct_from(
+      id: 'evt_2', object: 'event', type: 'checkout.session.completed', created: 1_700_000_000, livemode: false,
+      data: { object: { id: 'cs_1', object: 'checkout.session', customer: 'cus_1', metadata: { bt_platform_id: 'plat-1' } } }
+    )
+
+    expect(adapter.normalize_webhook(event)).to include(platform_id: 'plat-1', customer_ref: 'cus_1')
+  end
+
   it 'is registered with core under the name stripe' do
     BetterTogether::Billing::Stripe.register!
 

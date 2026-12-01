@@ -25,14 +25,20 @@ class FakeStripeClient
 
   Checkout = Struct.new(:sessions)
 
-  attr_reader :products, :prices, :customers, :checkout
+  attr_reader :products, :prices, :customers, :checkout, :payment_intents
 
-  def initialize(product: nil, price_list: [], product_list: [], session: {})
+  def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {})
     @stored_product = product
+    @session = session
+    @intent = intent
+    build_resources(product_list, price_list)
+  end
+
+  def build_resources(product_list, price_list)
     @products = Resource.new([], method(:build_product), ->(_) { product_list })
     @prices = Resource.new([], method(:build_price), ->(_) { price_list })
-    @customers = Resource.new([], ->(attrs) { ::Stripe::Customer.construct_from({ object: 'customer' }.merge(attrs)) }, ->(_) { [] })
-    @session = session
+    @customers = Resource.new([], method(:build_customer), ->(_) { [] })
+    @payment_intents = Resource.new([], method(:build_intent), ->(_) { [] })
     @checkout = Checkout.new(Resource.new([], method(:build_session), ->(_) { [] }))
   end
 
@@ -43,6 +49,13 @@ class FakeStripeClient
   def build_product(attrs)
     base = @stored_product || {}
     ::Stripe::Product.construct_from({ object: 'product', active: true, metadata: {} }.merge(base).merge(attrs))
+  end
+
+  def build_customer(attrs) = ::Stripe::Customer.construct_from({ object: 'customer' }.merge(attrs))
+
+  def build_intent(attrs)
+    base = { object: 'payment_intent', status: 'requires_payment_method', metadata: {} }
+    ::Stripe::PaymentIntent.construct_from(base.merge(@intent).merge(attrs))
   end
 
   def build_session(attrs)
