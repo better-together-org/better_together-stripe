@@ -83,6 +83,8 @@ jobs:
       # The specs run inside Community Engine's dummy app at the commit pinned by CE_REF, so load its schema.
       - name: Prepare the database
         run: |
+          export BUNDLE_GEMFILE="$GITHUB_WORKSPACE/Gemfile"
+          export BUNDLE_GEMFILE="$GITHUB_WORKSPACE/Gemfile"
           cd "$(bundle show better_together)/spec/dummy"
           bundle exec rails db:create db:schema:load
 
