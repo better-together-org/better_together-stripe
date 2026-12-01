@@ -42,5 +42,6 @@ RSpec.describe 'Paying on Stripe hosted Checkout', :js, :no_auth, :skip_host_set
     wait_for_status(order, 'paid')
     page.refresh
     expect(page).to have_css("##{ActionView::RecordIdentifier.dom_id(order, :show_page)}")
+    live_shot('order_paid_after_return')
   end
 end

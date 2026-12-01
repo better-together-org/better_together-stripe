@@ -1,0 +1,10 @@
+flowchart LR
+  A[Steward saves a plan] --> B[Core sync job]
+  B --> C[Adapter sync catalog]
+  C --> D{Product linked?}
+  D -- no --> E[Create Stripe product]
+  D -- yes --> F[Update name and description only if this app made it]
+  E --> G[Create price: new price for any amount change]
+  F --> G
+  G --> H[Plan shows Synced and the Stripe price id]
+  B -. failure .-> I[Plan shows Failed with a plain reason and a retry]

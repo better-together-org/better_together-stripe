@@ -65,8 +65,16 @@ module StripeLiveHelpers
       find('#payment-nameInput').set(name)
       find('#payment-countryInput').select('Canada') if page.has_css?('#payment-countryInput', wait: 1)
       find('#payment-postalCodeInput', wait: 1).set('A1A 1A1') if page.has_css?('#payment-postalCodeInput', wait: 1)
+      live_shot('hosted_checkout_card')
       find('[data-testid=payment-form-submit-button]').click
     end
+  end
+
+  # A real screenshot of a page we do not own (Stripe's), kept beside the annotated ones. Test data only: a TEST account and a test card.
+  def live_shot(name)
+    directory = File.expand_path('../../docs/screenshots/desktop', __dir__)
+    FileUtils.mkdir_p(directory)
+    page.save_screenshot(File.join(directory, "stripe_live_#{name}.png"))
   end
 
   # Runs the block inside the first Stripe frame where it succeeds: hosted Checkout puts its form in a frame.

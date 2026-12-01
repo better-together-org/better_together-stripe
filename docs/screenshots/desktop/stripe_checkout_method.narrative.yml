@@ -1,0 +1,13 @@
+---
+title: 'Checkout: paying by card with Stripe'
+audience:
+- buyer
+journey_step: As a buyer, I choose to pay by card.
+callouts:
+- :id: stripe
+  :title: Pay by card
+  :description: Stripe is listed once switched on.
+accessibility_notes: Every callout targets a labelled region; text is translated in
+  en, es, fr and uk.
+slug: stripe_checkout_method
+device: desktop

@@ -4,13 +4,17 @@
 # so the adapter is tested against the SDK's own types without a network.
 class FakeStripeClient
   Resource = Struct.new(:calls, :builder, :listing) do
-    def create(params, opts = {}) = record(:create, params, opts) { builder.call(params.merge(id: next_id)) }
-    def update(id, params, opts = {}) = record(:update, params, opts, id) { builder.call(params.merge(id:)) }
+    def create(params, opts = {}) = record(:create, params, opts) { remember(params.merge(id: next_id)) }
+    def update(id, params, opts = {}) = record(:update, params, opts, id) { remember(known(id).merge(params).merge(id:)) }
     def expire(id, params, opts = {}) = record(:expire, params, opts, id) { builder.call(id:, status: 'expired') }
-    def retrieve(id, *) = record(:retrieve, {}, {}, id) { builder.call(id:) }
+    def retrieve(id, *) = record(:retrieve, {}, {}, id) { known(id).empty? ? builder.call(id:) : remember(known(id)) }
     def list(params = {}, *) = record(:list, params, {}) { ::Stripe::ListObject.construct_from(data: listing.call(params)) }
 
     private
+
+    # Stripe returns the whole object on every call, so what was created is what an update or a later read returns.
+    def remember(attrs) = builder.call(attrs).tap { (@made ||= {})[attrs[:id]] = attrs }
+    def known(id) = (@made ||= {})[id] || {}
 
     def next_id = "#{builder.call({}).class.name.demodulize.downcase}_#{calls.count { |c| c[:verb] == :create } + 1}"
 

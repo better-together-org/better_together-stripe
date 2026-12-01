@@ -33,7 +33,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | A1 | operator | the adapter registers once, with a stable capability list | adapter_spec | n/a | n/a | n/a |
 | A2 | operator | no key means Stripe is not offered and the message names no secret | client_spec, errors_spec | stripe_method_choice_spec | n/a | n/a |
 | A3 | operator | the real SDK client builds with the installed stripe-ruby | client_spec | n/a | n/a | n/a |
-| A4 | steward | a plan created in the steward form is pushed to Stripe and shows as synced | catalog_spec | stripe_method_choice_spec | hosted_checkout_spec | - |
+| A4 | steward | a plan created in the steward form is pushed to Stripe and shows as synced | catalog_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_plans_spec |
 | A5 | steward | an amount change makes a new Stripe price and leaves the old one | catalog_spec | n/a | n/a | n/a |
 | A6 | steward | existing Stripe products and prices appear in the plan form lookups | lookups_spec | n/a | n/a | n/a |
 
@@ -41,9 +41,9 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
-| B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | - |
+| B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_checkout_spec, stripe_orders_spec |
 | B2 | buyer | zero-decimal currency (JPY) charges the exact amount | checkout_spec | n/a | - | - |
-| B3 | buyer | tax appears as its own line and the Stripe total equals the order total | checkout_spec | n/a | - | - |
+| B3 | buyer | tax appears as its own line and the Stripe total equals the order total | checkout_spec | n/a | - | stripe_orders_spec |
 | B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | - | - |
 | B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | - | - |
 | B6 | buyer | back from Stripe before the webhook shows processing, then paid | - | n/a | hosted_checkout_spec | - |
@@ -66,7 +66,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
 | D1 | steward | a full refund reaches Stripe once per key and settles from the webhook | refunds_spec | n/a | - | - |
-| D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | - |
+| D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | stripe_orders_spec |
 | D3 | steward | refunding more than is left is refused with a safe message | refunds_spec | n/a | - | n/a |
 | D4 | steward | a failed refund is recorded as failed | events_spec | n/a | n/a | n/a |
 | D5 | finance | a dispute on a real payment is flagged on its order and alerts once | events_spec | n/a | - | - |
@@ -90,5 +90,5 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
-| F1 | buyer | the checkout method step and order page with Stripe are axe clean and fit 320px | n/a | stripe_method_choice_spec | n/a | - |
+| F1 | buyer | the checkout method step and order page with Stripe are axe clean and fit 320px | n/a | stripe_method_choice_spec | n/a | stripe_checkout_spec |
 | F2 | buyer | text the gem adds exists in en, es, fr and uk | - | n/a | n/a | n/a |
