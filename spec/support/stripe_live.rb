@@ -74,7 +74,7 @@ module StripeLiveHelpers
   def live_shot(name)
     directory = File.expand_path('../../docs/screenshots/desktop', __dir__)
     FileUtils.mkdir_p(directory)
-    page.save_screenshot(File.join(directory, "stripe_live_#{name}.png"))
+    page.save_screenshot(File.join(directory, "stripe_live_#{name}.png")) # rubocop:disable Lint/Debugger -- documentation capture, not debugging
   end
 
   # Runs the block inside the first Stripe frame where it succeeds: hosted Checkout puts its form in a frame.
