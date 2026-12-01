@@ -1,0 +1,58 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "26 3 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  bundler-audit:
+    name: bundler-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec bundler-audit check --update
+
+  brakeman:
+    name: Brakeman
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      # An engine, not a Rails app, so the scan is forced over the whole tree.
+      - run: bundle exec brakeman --quiet --no-pager -w2 --force-scan --path .
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ruby
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:ruby"

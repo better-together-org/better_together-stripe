@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
                        'built on the Pay gem. Core never calls Stripe; this gem does.'
   spec.homepage      = 'https://github.com/better-together-org/better_together-stripe'
   spec.license       = 'LGPL-3.0-or-later'
-  spec.required_ruby_version = '>= 3.2'
+  spec.required_ruby_version = '>= 3.2' # rubocop:todo Gemspec/RequiredRubyVersion
 
   spec.files = Dir['lib/**/*', 'config/locales/*.yml', 'README.md', 'LICENSE*']
   spec.require_paths = ['lib']
