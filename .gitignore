@@ -1,0 +1,33 @@
+*.rbc
+capybara-*.html
+.rspec
+/log
+/tmp
+/logs
+/coverage/
+/spec/tmp
+*.orig
+rerun.txt
+pickle-email-*.html
+
+# Secrets and environment
+.env
+.env.*
+docker-env.conf
+config/master.key
+
+*.gem
+
+/.bundle
+/vendor/bundle
+.rvmrc
+.byebug_history
+node_modules/
+
+# Prevent accidental commits of test log output files
+*.log
+
+# Local worktrees and editor files
+/worktrees/
+worktrees
+.vscode
