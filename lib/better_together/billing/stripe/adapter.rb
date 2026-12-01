@@ -54,7 +54,7 @@ module BetterTogether
         end
 
         def lookup(context:, kind:, search: nil, scope: {}, limit: 25)
-          Errors.guard { Lookups.new(client(context, lookup: true)).call(kind:, search:, scope:, limit:) }
+          Errors.guard(timeout: 8) { Lookups.new(client(context, lookup: true)).call(kind:, search:, scope:, limit:) }
         end
 
         def create_checkout_session(context:, order:, payment:, success_url:, cancel_url:, idempotency_key:, metadata:,

@@ -28,7 +28,7 @@ bin/dc down               # stop it
 ```
 
 The first run fills a blank `STRIPE_SIGNING_SECRET` in `.env` with the CLI's own `whsec_` value, without printing it. Webhooks go to
-`STRIPE_FORWARD_URL` (default `http://host.docker.internal:3000/pay/webhooks/stripe`), so run a host app or the CE dummy app on port 3000.
+`STRIPE_FORWARD_URL` (default `http://host.docker.internal:3400/pay/webhooks/stripe`), so run a host app or the CE dummy app on port 3400 (see "Dummy app" below).
 The key is passed through the environment only, never on a command line, and the CLI verifies TLS like any client.
 
 ## Tests
@@ -42,3 +42,19 @@ The shared suite `a conforming processor adapter` from `better_together/billing/
 ## License
 
 LGPL-3.0-or-later
+
+## Dummy app for development
+
+`spec/dummy` is a small Rails app that mounts Community Engine with this gem, so there is always something to point the Stripe CLI at.
+It shares Community Engine's PostGIS, Redis and dev image: from a Community Engine checkout, start its stack, then run these with
+the gem mounted at `/work/g` and `BUNDLE_GEMFILE=/work/g/Gemfile`, working directory `/work/g/spec/dummy`:
+
+```bash
+bin/rails dummy:prepare   # creates better_together_stripe_development and loads Community Engine's own schema
+bin/rails dummy:seed      # host platform, steward@example.test and buyer@example.test (password in DUMMY_PASSWORD)
+bin/rails server -b 0.0.0.0 -p 3000    # publish as 3400 so the Stripe CLI container reaches /pay/webhooks/stripe
+bundle exec sidekiq -C config/sidekiq.yml   # with its own REDIS_URL database, so no other app's worker takes its jobs
+bin/rails runner script/stripe_walk.rb      # the B6 walk against your Stripe TEST account (refuses live keys)
+```
+
+Set `BT_BILLING_ENABLED=true` and the `STRIPE_*` variables for each process; Pay's routes only mount when billing is enabled.

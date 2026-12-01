@@ -1,0 +1,33 @@
+test:
+  service: Disk
+  root: <%= Rails.root.join("tmp/storage") %>
+
+local:
+  service: Disk
+  root: <%= Rails.root.join("storage") %>
+
+# Amazon S3 storage.
+# Set ACTIVE_STORAGE_SERVICE=amazon in production, plus the env vars below.
+amazon:
+  service: S3
+  access_key_id: <%= ENV.fetch('AWS_ACCESS_KEY_ID', nil) %>
+  secret_access_key: <%= ENV.fetch('AWS_SECRET_ACCESS_KEY', nil) %>
+  region: <%= ENV.fetch('S3_REGION', ENV.fetch('AWS_REGION', 'us-east-1')) %>
+  bucket: <%= ENV.fetch('S3_BUCKET_NAME', ENV.fetch('FOG_DIRECTORY', nil)) %>
+  endpoint: <%= ENV.fetch('S3_ENDPOINT', nil) %>
+  force_path_style: <%= ENV.key?('S3_ENDPOINT') %>
+
+# Generic S3-compatible storage (e.g. Garage by Deuxfleurs cooperative, or any other
+# S3-compatible self-hosted object store).
+# Set ACTIVE_STORAGE_SERVICE=s3_compatible plus the env vars below.
+# S3_ENDPOINT is required and enables path-style access automatically.
+s3_compatible:
+  service: S3
+  access_key_id: <%= ENV.fetch('AWS_ACCESS_KEY_ID', nil) %>
+  secret_access_key: <%= ENV.fetch('AWS_SECRET_ACCESS_KEY', nil) %>
+  region: <%= ENV.fetch('S3_REGION', ENV.fetch('AWS_REGION', 'us-east-1')) %>
+  bucket: <%= ENV.fetch('S3_BUCKET_NAME', ENV.fetch('FOG_DIRECTORY', nil)) %>
+  endpoint: <%= ENV.fetch('S3_ENDPOINT', nil) %>
+  force_path_style: true
+  request_checksum_calculation: when_required
+  response_checksum_validation: when_required
