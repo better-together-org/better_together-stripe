@@ -32,3 +32,7 @@ node_modules/
 /worktrees/
 worktrees
 .vscode
+/spec/dummy/log/
+/spec/dummy/tmp/
+/spec/dummy/storage/
+/spec/dummy/public/assets/
