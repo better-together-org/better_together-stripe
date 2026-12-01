@@ -32,7 +32,7 @@ module BetterTogether
 
         def processor_name = :stripe
 
-        def capabilities = %i[checkout catalog_sync lookups]
+        def capabilities = %i[checkout catalog_sync lookups refunds]
 
         # Pay's ingestion allow-list, matched by prefix. Refund and dispute events join in B4.
         def webhook_event_types = Events::TYPES
@@ -83,6 +83,13 @@ module BetterTogether
 
         # The hosted receipt comes with the portal and receipts stage (B5).
         def receipt_url(context:, payment:) = nil # rubocop:disable Lint/UnusedMethodArgument
+
+        # Refunds a charge. Stripe works out the currency from the charge, so it is not sent.
+        def refund(context:, payment_reference:, amount_cents:, currency:, idempotency_key:, reason: nil) # rubocop:disable Lint/UnusedMethodArgument
+          Errors.guard do
+            Refunding.new(client(context)).call(charge: payment_reference, amount_cents:, idempotency_key:, reason:)
+          end
+        end
 
         # What Pay delivers for Stripe is a ::Stripe::Event, not a Hash. The platform and customer the event names let core
         # attribute it; the platform id is our own metadata, and an unknown platform is refused downstream.

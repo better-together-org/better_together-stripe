@@ -6,13 +6,18 @@ module BetterTogether
       # Turns one logged Stripe event into a change in core. The payload only says which Stripe object to look at: the object
       # is fetched again and core acts on what Stripe says now, so a forged, replayed or out-of-order event cannot grant or
       # take anything away.
-      class Events
+      class Events # rubocop:disable Metrics/ClassLength
         HANDLERS = {
           'checkout.session.completed' => :session_paid,
           'checkout.session.async_payment_succeeded' => :session_paid,
           'checkout.session.async_payment_failed' => :session_failed,
           'checkout.session.expired' => :session_expired,
-          'payment_intent.payment_failed' => :intent_failed
+          'payment_intent.payment_failed' => :intent_failed,
+          'refund.created' => :refund_changed,
+          'refund.updated' => :refund_changed,
+          'refund.failed' => :refund_changed,
+          'charge.dispute.created' => :dispute_opened,
+          'charge.dispute.closed' => :dispute_closed
         }.freeze
         TYPES = HANDLERS.keys.map { |type| "stripe.#{type}" }.freeze
         # Pay mirrors the charge from its own webhook; give it a few tries before linking without it.
@@ -93,6 +98,52 @@ module BetterTogether
           payment = payment_for_id(intent.metadata['bt_payment_id']) or return missing_payment(intent.metadata)
           Payments::Fail.call(payment, failure_code: 'declined')
           done(:alerted, :payment_failed, payment)
+        end
+
+        # A refund is fetched again and acted on by what Stripe says now. One core made (by approving a request) is found by its
+        # Stripe id and settled; one made in the Stripe dashboard is recorded here, so the order and credit follow it.
+        def refund_changed
+          refund = @client.v1.refunds.retrieve(object['id'])
+          payment = payment_for_charge(refund.charge) or return ignored('the refund is not for a payment of ours')
+          status = Refunding.status(refund.status)
+          record = payment.refunds.find_by(processor_reference: refund.id) || record_refund(payment, refund, status)
+          settle_refund(record, status, payment)
+        end
+
+        def record_refund(payment, refund, status)
+          Refunds::Record.call(payment:, amount_cents: refund.amount, idempotency_key: "stripe:#{refund.id}", status:,
+                               processor_reference: refund.id)
+        end
+
+        def settle_refund(record, status, payment)
+          case status
+          when 'succeeded' then Refunds::Resolve.call(record, status:) && done(:processed, :refund_issued, payment)
+          when 'failed' then Refunds::Resolve.call(record, status:) && done(:alerted, :refund_failed, payment)
+          else done(:processed, nil, payment, 'the refund is still pending at Stripe')
+          end
+        end
+
+        # Money a buyer disputed is the operators' to answer at Stripe, so opening one is an alert and nothing is reversed here.
+        def dispute_opened
+          dispute = @client.v1.disputes.retrieve(object['id'])
+          payment = payment_for_charge(dispute.charge) or return ignored('the dispute is not for a payment of ours')
+
+          done(:alerted, :dispute_opened, payment)
+        end
+
+        def dispute_closed
+          dispute = @client.v1.disputes.retrieve(object['id'])
+          payment = payment_for_charge(dispute.charge) or return ignored('the dispute is not for a payment of ours')
+
+          done(dispute.status == 'won' ? :processed : :alerted, :dispute_resolved, payment, "the dispute was #{dispute.status}")
+        end
+
+        def payment_for_charge(charge)
+          return if charge.blank?
+
+          Payment.where(processor: 'stripe', processor_reference: charge.to_s).find do |payment|
+            payment.order.platform_id == context.platform.id
+          end
         end
 
         def payment_for_session

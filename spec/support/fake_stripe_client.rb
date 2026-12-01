@@ -25,9 +25,11 @@ class FakeStripeClient
 
   Checkout = Struct.new(:sessions)
 
-  attr_reader :products, :prices, :customers, :checkout, :payment_intents
+  attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes
 
-  def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {})
+  def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {}, refund: {}, dispute: {})
+    @refund = refund
+    @dispute = dispute
     @stored_product = product
     @session = session
     @intent = intent
@@ -39,7 +41,17 @@ class FakeStripeClient
     @prices = Resource.new([], method(:build_price), ->(_) { price_list })
     @customers = Resource.new([], method(:build_customer), ->(_) { [] })
     @payment_intents = Resource.new([], method(:build_intent), ->(_) { [] })
+    build_refund_resources
+    build_checkout_resource
+  end
+
+  def build_checkout_resource
     @checkout = Checkout.new(Resource.new([], method(:build_session), ->(_) { [] }))
+  end
+
+  def build_refund_resources
+    @refunds = Resource.new([], method(:build_refund), ->(_) { [] })
+    @disputes = Resource.new([], method(:build_dispute), ->(_) { [] })
   end
 
   def v1 = self
@@ -56,6 +68,16 @@ class FakeStripeClient
   def build_intent(attrs)
     base = { object: 'payment_intent', status: 'requires_payment_method', metadata: {} }
     ::Stripe::PaymentIntent.construct_from(base.merge(@intent).merge(attrs))
+  end
+
+  def build_refund(attrs)
+    base = { object: 'refund', status: 'succeeded', amount: 4500, charge: 'ch_1' }
+    ::Stripe::Refund.construct_from(base.merge(@refund).merge(attrs))
+  end
+
+  def build_dispute(attrs)
+    base = { object: 'dispute', status: 'needs_response', charge: 'ch_1' }
+    ::Stripe::Dispute.construct_from(base.merge(@dispute).merge(attrs))
   end
 
   def build_session(attrs)
