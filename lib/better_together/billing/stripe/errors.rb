@@ -7,11 +7,12 @@ module BetterTogether
       module Errors
         module_function
 
-        def guard
-          yield
+        # `timeout:` bounds a call a person is waiting on; the SDK has no per-client timeout in version 21.
+        def guard(timeout: nil, &)
+          timeout ? Timeout.timeout(timeout, &) : yield
         rescue Client::NotConfigured => e
           raise ProcessorAdapter::LookupError, e.message
-        rescue ::Stripe::RateLimitError, ::Stripe::APIConnectionError, ::Stripe::APIError
+        rescue Timeout::Error, ::Stripe::RateLimitError, ::Stripe::APIConnectionError, ::Stripe::APIError
           raise ProcessorAdapter::LookupError, 'Stripe is unavailable right now. Try again shortly.'
         rescue ::Stripe::AuthenticationError, ::Stripe::PermissionError
           raise ProcessorAdapter::LookupError, 'Stripe did not accept the configured credentials.'

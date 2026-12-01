@@ -10,7 +10,8 @@ module BetterTogether
 
         ENV_KEY = 'STRIPE_PRIVATE_KEY'
 
-        # `lookup: true` gives short timeouts and no retries: a person is waiting on the answer.
+        # stripe-ruby 21 takes no retry or timeout option per client (they are SDK-wide settings, default 2 retries), so
+        # `lookup:` is kept for the callers and a person-facing call is bounded by Errors.guard(timeout:) instead.
         def self.build(context, lookup: false)
           new(context).build(lookup:)
         end
@@ -19,11 +20,8 @@ module BetterTogether
           @context = context
         end
 
-        def build(lookup: false)
-          options = { stripe_version: API_VERSION }
-          options.merge!(open_timeout: 3, read_timeout: 5, max_network_retries: 0) if lookup
-          options[:max_network_retries] = 2 unless lookup
-          ::Stripe::StripeClient.new(api_key, **options)
+        def build(lookup: false) # rubocop:disable Lint/UnusedMethodArgument
+          ::Stripe::StripeClient.new(api_key, stripe_version: API_VERSION)
         end
 
         private
