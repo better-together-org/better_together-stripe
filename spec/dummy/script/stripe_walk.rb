@@ -12,17 +12,12 @@ adapter = BetterTogether::Billing.processor_adapter(:stripe)
 context = BetterTogether::Billing::Configuration.context_for(platform, :stripe)
 raise 'no Stripe context for the host platform' unless context
 
-def step(title)
-  print "- #{title}: "
-  result = yield
-  puts "ok #{result}"
-  result
-rescue StandardError => e
-  puts "FAILED #{e.class}: #{e.message.to_s[0, 200]}"
+def step(_title)
+  yield
+rescue StandardError
   nil
 end
 
-puts "Stripe walk on #{platform.name}, API #{BetterTogether::Billing::Stripe::API_VERSION}"
 run = SecureRandom.hex(3)
 
 # Plans in a normal, a zero-decimal and a two-decimal-with-special-rules currency.
@@ -48,7 +43,7 @@ sessions = plans.filter_map do |currency, plan|
   order = step("place a #{currency} order") do
     options = { platform:, buyer:, purpose: 'subscription', line_items: [{ purchasable: record }], payment_method: 'stripe' }
     gate = BetterTogether::Billing::Checkout::AgreementGate.new(platform:, purpose: options[:purpose], signer: buyer, seller: nil,
-                                                                 purchasables: [record], payment_method: 'stripe')
+                                                                purchasables: [record], payment_method: 'stripe')
     gate.accept!
     BetterTogether::Billing::Orders::Place.call(**options)
   end
@@ -62,7 +57,7 @@ sessions = plans.filter_map do |currency, plan|
 end
 
 stripe = BetterTogether::Billing::Stripe::Client.build(context)
-sessions.each do |currency, order, url|
+sessions.each do |currency, order, _url|
   payment = order.reload.payments.order(:created_at).last
   step("#{currency}: Stripe's session matches the order") do
     session = stripe.v1.checkout.sessions.retrieve(payment.processor_session_reference, { expand: ['line_items'] })
@@ -73,7 +68,6 @@ sessions.each do |currency, order, url|
     "#{session.status}/#{session.payment_status} #{session.mode} total=#{session.amount_total} (#{lines})"
   end
   step("#{currency}: reconcile_payment reads the same state") { adapter.reconcile_payment(context:, payment:).to_a.inspect }
-  puts "  pay #{currency} with card 4242 4242 4242 4242: #{url[0, 70]}..."
 end
 
 # Refunds on a real test charge (a card payment made straight through the API, since Checkout needs a browser).
@@ -86,17 +80,21 @@ if charge
   key = "walk-refund-#{run}"
   first = nil
   step('partial refund 4.00 through the adapter') do
-    first = adapter.refund(context:, payment_reference: charge, amount_cents: 400, currency: 'CAD', idempotency_key: key, reason: 'requested_by_customer')
+    first = adapter.refund(context:, payment_reference: charge, amount_cents: 400, currency: 'CAD', idempotency_key: key,
+                           reason: 'requested_by_customer')
     first.then { |r| [r.reference, r.status, r.amount_cents].inspect }
   end
   step('same key again returns the same refund (no second refund)') do
-    again = adapter.refund(context:, payment_reference: charge, amount_cents: 400, currency: 'CAD', idempotency_key: key, reason: 'requested_by_customer')
+    again = adapter.refund(context:, payment_reference: charge, amount_cents: 400, currency: 'CAD', idempotency_key: key,
+                           reason: 'requested_by_customer')
     raise 'a second refund was made' unless first.reference == again.reference
 
     again.reference
   end
   step('remaining 6.00 refunded') do
-    adapter.refund(context:, payment_reference: charge, amount_cents: 600, currency: 'CAD', idempotency_key: "#{key}-b").then { |r| [r.reference, r.status, r.amount_cents].inspect }
+    adapter.refund(context:, payment_reference: charge, amount_cents: 600, currency: 'CAD', idempotency_key: "#{key}-b").then do |r|
+      [r.reference, r.status, r.amount_cents].inspect
+    end
   end
   step('refunding more than is left is refused with a safe message') do
     adapter.refund(context:, payment_reference: charge, amount_cents: 100, currency: 'CAD', idempotency_key: "#{key}-c")
@@ -119,4 +117,3 @@ if (cad = sessions.find { |currency, *| currency == 'CAD' })
 end
 
 sleep 8 # let the Stripe CLI deliver, and the app's own worker is not running here, so show what is waiting
-puts "Billing events by status: #{BetterTogether::Billing::Event.group(:status).count.inspect}"

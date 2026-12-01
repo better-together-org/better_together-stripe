@@ -1,0 +1,111 @@
+# frozen_string_literal: true
+
+# rubocop:disable Metrics/AbcSize, Layout/LineLength
+
+require 'net/http'
+
+# Specs tagged :stripe_live run against a real Stripe TEST account: a real browser pays on Stripe's hosted page, and the
+# events Stripe really produced are replayed, signed, into the app under test (the same signed path Pay verifies in
+# production). They skip unless STRIPE_LIVE=1 and the key is a test key, so the default suite stays offline.
+module StripeLive
+  TEST_KEY = /\A(sk|rk)_test_/
+
+  module_function
+
+  def enabled?
+    ENV['STRIPE_LIVE'] == '1' && ENV.fetch('STRIPE_PRIVATE_KEY',
+                                           '').match?(TEST_KEY) && ENV['STRIPE_SIGNING_SECRET'].to_s.start_with?('whsec_')
+  end
+
+  def skip_reason
+    'Set STRIPE_LIVE=1 with a Stripe TEST key (STRIPE_PRIVATE_KEY) and STRIPE_SIGNING_SECRET to run against Stripe.'
+  end
+
+  def client
+    ::Stripe::StripeClient.new(ENV.fetch('STRIPE_PRIVATE_KEY'), stripe_version: BetterTogether::Billing::Stripe::API_VERSION)
+  end
+
+  # Events Stripe has made since `since`, oldest first, as Stripe would deliver them to a webhook endpoint.
+  def events_since(since, types: nil)
+    list = client.v1.events.list({ created: { gte: since.to_i }, limit: 100 }).auto_paging_each.to_a
+    list = list.select { |event| types.any? { |t| event.type.start_with?(t) } } if types
+    list.sort_by { |event| [event.created, event.id] }
+  end
+
+  # Signs and posts one event to the app, exactly as Stripe does. Returns the HTTP status.
+  def deliver(event, url:, host: nil)
+    payload = event.to_json
+    now = Time.zone.now
+    signature = ::Stripe::Webhook::Signature.compute_signature(now, payload, ENV.fetch('STRIPE_SIGNING_SECRET'))
+    header = ::Stripe::Webhook::Signature.generate_header(now, signature)
+    uri = URI(url)
+    request = Net::HTTP::Post.new(uri, 'Content-Type' => 'application/json', 'Stripe-Signature' => header)
+    request['Host'] = host if host
+    request.body = payload
+    Net::HTTP.start(uri.host, uri.port, read_timeout: 30) { |http| http.request(request) }.code.to_i
+  end
+end
+
+module StripeLiveHelpers
+  CARDS = { ok: '4242424242424242', declined: '4000000000000002', three_d_secure: '4000002500003155',
+            dispute: '4000000000000259', insufficient: '4000000000009995' }.freeze
+
+  # Fills Stripe's hosted Checkout page with a test card and pays. The form lives in a Stripe frame; every wait is on the page.
+  def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer')
+    expect(page).to have_current_path(/checkout\.stripe\.com/, url: true, wait: 60), -> { "at #{page.current_url}" }
+    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) }
+    in_any_frame do
+      find('[data-testid=payment-accordion-wrapper]', wait: 1)
+      page.execute_script("Array.from(document.querySelectorAll('*')).find(e => e.children.length === 0 && e.textContent.trim() === 'Card').click()")
+    end
+    in_any_frame do
+      find('#payment-numberInput', wait: 5).set(CARDS.fetch(card))
+      find('#payment-expiryInput').set('1234')
+      find('#payment-cvcInput').set('123')
+      find('#payment-nameInput').set(name)
+      find('#payment-countryInput').select('Canada') if page.has_css?('#payment-countryInput', wait: 1)
+      find('#payment-postalCodeInput', wait: 1).set('A1A 1A1') if page.has_css?('#payment-postalCodeInput', wait: 1)
+      find('[data-testid=payment-form-submit-button]').click
+    end
+  end
+
+  # Runs the block inside the first Stripe frame where it succeeds: hosted Checkout puts its form in a frame.
+  def in_any_frame(wait: 60)
+    deadline = Time.zone.now + wait
+    loop do
+      page.all('iframe', visible: :all).find_each do |frame|
+        page.within_frame(frame) { return yield }
+      rescue Capybara::ElementNotFound, Selenium::WebDriver::Error::WebDriverError
+        next
+      end
+      raise "nothing matched in any Stripe frame within #{wait}s" if Time.zone.now > deadline
+
+      sleep 0.5
+    end
+  end
+
+  # The 3-D Secure test challenge is a Stripe frame with a "Complete" (or "Fail") button.
+  def complete_three_d_secure(outcome: :complete)
+    frame = find('iframe[name^=__privateStripeFrame], iframe[src*=3ds]', match: :first, wait: 60)
+    page.within_frame(frame) do
+      page.within_frame(find('iframe', match: :first, wait: 30)) do
+        click_button(outcome == :complete ? 'Complete' : 'Fail', wait: 30)
+      end
+    end
+  end
+
+  def replay_stripe_events(since:, url: nil, types: nil)
+    target = url || "#{Capybara.current_session.server.base_url}/pay/webhooks/stripe"
+    StripeLive.events_since(since, types:).map { |event| [event.type, StripeLive.deliver(event, url: target, host: URI(target).authority)] }
+  end
+end
+
+RSpec.configure do |config|
+  config.include StripeLiveHelpers, :stripe_live
+  config.before(:each, :stripe_live) do
+    skip StripeLive.skip_reason unless StripeLive.enabled?
+    WebMock.allow_net_connect!
+  end
+  config.after(:each, :stripe_live) { WebMock.disable_net_connect!(allow_localhost: true) }
+end
+# rubocop:enable Metrics/AbcSize, Layout/LineLength

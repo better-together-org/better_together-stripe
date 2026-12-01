@@ -1,0 +1,20 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Keeps docs/user_stories_and_coverage.md honest, like Community Engine's bin/check_billing_matrix:
+#   a row naming a spec that does not exist fails, and a spec under spec/features, spec/live, spec/requests or
+#   spec/docs_screenshots that no row names fails.
+root = File.expand_path('..', __dir__)
+matrix = File.read(File.join(root, 'docs/user_stories_and_coverage.md'))
+named = matrix.scan(/\b[a-z0-9_]+_spec\b/).uniq
+all_specs = Dir.glob(File.join(root, 'spec/**/*_spec.rb')).to_h { |path| [File.basename(path, '.rb'), path] }
+tracked = all_specs.select { |_, path| path.match?(%r{/spec/(features|live|requests|docs_screenshots)/}) }.keys
+errors = []
+(named - all_specs.keys).each { |name| errors << "matrix names #{name}.rb but no such spec exists" }
+(tracked - named).each { |name| errors << "#{name}.rb is named by no matrix row" }
+if errors.empty?
+  puts "stripe matrix ok (#{named.size} specs named)"
+else
+  warn errors
+  exit 1
+end

@@ -1,21 +1,109 @@
-# Local development helpers for this gem. The gem has no app of its own: the Stripe CLI forwards Stripe's test-mode webhooks
-# to whichever Community Engine host app (or the CE dummy app) you run on this machine.
+# Development stack for this gem, shaped like Community Engine's own: PostGIS, Redis, the dummy app, its Sidekiq worker,
+# a Chromium-bearing test image, MailHog, and the Stripe CLI forwarding test-mode webhooks to the app.
+#   bin/dc up -d            start everything (bin/dc adds the stripe profile when STRIPE_PRIVATE_KEY is in .env)
+#   bin/dc-run bundle exec rspec spec            run specs in the test image, in this network
+#   bin/dc-run bin/rails dummy:prepare dummy:seed   (from spec/dummy, via bin/dc-run-dummy)
+# Names and ports differ from Community Engine's so both stacks can run together on one host.
+name: better-together-stripe
+
+volumes:
+  bundle-gems:
+  db-data:
+  redis-data:
+
+x-env: &env
+  env_file:
+    - path: ./.env
+      required: false
+
+x-app-shared: &app-shared
+  <<: *env
+  image: better-together/stripe-gem:dev
+  build:
+    context: .
+    dockerfile: ./Dockerfile.dev
+  working_dir: /better_together-stripe
+  volumes:
+    - .:/better_together-stripe
+    - bundle-gems:/usr/local/bundle/
+  extra_hosts:
+    - 'host.docker.internal:host-gateway'
+  environment:
+    BUNDLE_GEMFILE: /better_together-stripe/Gemfile
+    DB_HOST: db
+    DB_PORT: 5432
+    DB_USERNAME: postgres
+    DB_PASSWORD: postgres
+    REDIS_URL: redis://redis:6379/0
+    BT_BILLING_ENABLED: 'true'
+    BT_BILLING_DEFAULT_CURRENCY: ${BT_BILLING_DEFAULT_CURRENCY:-CAD}
+    BASE_URL: ${BASE_URL:-http://localhost:3400}
+    HOME: /tmp
+  # Run as the host user so files written to the bind mount (log, tmp, coverage) are not root-owned.
+  user: '${DC_UID:-1000}:${DC_GID:-1000}'
+  depends_on:
+    - db
+    - redis
+
 services:
+  # The dummy app (spec/dummy). Publish 3400 so a browser on the host can open it and the Stripe CLI can reach it.
+  app:
+    <<: *app-shared
+    working_dir: /better_together-stripe/spec/dummy
+    command: bin/rails server -b 0.0.0.0 -p 3000 -P /tmp/dummy-server.pid
+    ports:
+      - '3400:3000'
+
+  sidekiq:
+    <<: *app-shared
+    working_dir: /better_together-stripe/spec/dummy
+    command: bundle exec sidekiq -C config/sidekiq.yml
+    depends_on:
+      - app
+
+  # One-off commands and specs: `bin/dc-run ...`. Not started by `up`.
+  test:
+    <<: *app-shared
+    profiles: ['tools']
+
+  db:
+    image: imresamu/postgis:17-recent
+    container_name: bt-stripe-db
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - '5442:5432'
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: bt-stripe-redis
+    command: redis-server
+    volumes:
+      - redis-data:/data
+    ports:
+      - '6382:6379'
+
+  mail-server:
+    image: mailhog/mailhog
+    container_name: bt-stripe-smtp
+    ports:
+      - '1026:1025'
+      - '8026:8025'
+
   stripe-cli:
     # Started by bin/dc whenever STRIPE_PRIVATE_KEY is set in .env, and kept running until you stop it.
     image: stripe/stripe-cli:v1.55.17
     container_name: better-together-stripe-cli
     restart: unless-stopped
     # Pay mirrors charges, customers and subscriptions from events of its own besides the ones the adapter handles, and ignores
-    # any nobody subscribed to, so every snapshot event is forwarded.
-    # The key is read from the environment (STRIPE_API_KEY), never from the command line, so it is not in `ps` or the logs.
+    # any nobody subscribed to, so every snapshot event is forwarded. The key comes from the environment, never the command line.
     command: >
       listen
       --all-snapshot
-      --forward-to ${STRIPE_FORWARD_URL:-http://host.docker.internal:3400/pay/webhooks/stripe}
+      --forward-to ${STRIPE_FORWARD_URL:-http://app:3000/pay/webhooks/stripe}
     environment:
       STRIPE_API_KEY: ${STRIPE_PRIVATE_KEY:-}
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     profiles:
       - stripe

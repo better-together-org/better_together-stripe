@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The specs, in the container, the way CI runs them (hermetic specs only; browser specs run with bin/dc-browser).
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dc-run" bundle exec rspec spec "$@"

@@ -28,7 +28,7 @@ bin/dc down               # stop it
 ```
 
 The first run fills a blank `STRIPE_SIGNING_SECRET` in `.env` with the CLI's own `whsec_` value, without printing it. Webhooks go to
-`STRIPE_FORWARD_URL` (default `http://host.docker.internal:3400/pay/webhooks/stripe`), so run a host app or the CE dummy app on port 3400 (see "Dummy app" below).
+`STRIPE_FORWARD_URL` (default `http://app:3000/pay/webhooks/stripe`), so run a host app or the CE dummy app on port 3400 (see "Dummy app" below).
 The key is passed through the environment only, never on a command line, and the CLI verifies TLS like any client.
 
 ## Tests
@@ -58,3 +58,17 @@ bin/rails runner script/stripe_walk.rb      # the B6 walk against your Stripe TE
 ```
 
 Set `BT_BILLING_ENABLED=true` and the `STRIPE_*` variables for each process; Pay's routes only mount when billing is enabled.
+
+## Docker stack, browser specs and coverage
+
+The stack mirrors Community Engine's: `docker-compose.yml` (PostGIS, Redis, the dummy app on 3400, Sidekiq, MailHog, Stripe CLI) and
+`Dockerfile.dev` (Ruby, Chromium and its driver). First run: `bin/dc build test && bin/dc-setup`.
+
+- `bin/dc-ci` runs every hermetic spec, including Capybara and Selenium feature specs (axe and 320px checks) in `spec/features`.
+- `bin/docs_screenshots` runs `spec/docs_screenshots` (none yet).
+- `bin/dc-run bash -c 'STRIPE_LIVE=1 bundle exec rspec spec/live'` drives a real browser on Stripe's hosted page against a TEST account.
+  It reaches Checkout, shows the tax line and fills the card; the return leg after Subscribe still stalls (open).
+- `docs/user_stories_and_coverage.md` is the story matrix; `bin/check_stripe_matrix` keeps it honest.
+
+Two defects the browser found and this gem works around: core's Pay form lets Turbo follow a cross-origin redirect (needs `data-turbo=false`
+in core), and core's CSP `form-action 'self'` blocked the redirect to Stripe (the railtie now adds the two hosted origins).
