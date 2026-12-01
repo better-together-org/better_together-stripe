@@ -6,9 +6,12 @@ services:
     image: stripe/stripe-cli:v1.55.17
     container_name: better-together-stripe-cli
     restart: unless-stopped
+    # Pay mirrors charges, customers and subscriptions from events of its own besides the ones the adapter handles, and ignores
+    # any nobody subscribed to, so every snapshot event is forwarded.
     # The key is read from the environment (STRIPE_API_KEY), never from the command line, so it is not in `ps` or the logs.
     command: >
       listen
+      --all-snapshot
       --forward-to ${STRIPE_FORWARD_URL:-http://host.docker.internal:3000/pay/webhooks/stripe}
     environment:
       STRIPE_API_KEY: ${STRIPE_PRIVATE_KEY:-}
