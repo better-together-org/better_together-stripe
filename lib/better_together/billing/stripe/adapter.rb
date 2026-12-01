@@ -34,8 +34,8 @@ module BetterTogether
 
         def capabilities = %i[checkout catalog_sync lookups]
 
-        # Pay's ingestion allow-list, matched by prefix. Grows with the webhook stage (B3).
-        def webhook_event_types = []
+        # Pay's ingestion allow-list, matched by prefix. Refund and dispute events join in B4.
+        def webhook_event_types = Events::TYPES
 
         def field_rules(_resource = :plan) = FIELD_RULES
 
@@ -84,33 +84,46 @@ module BetterTogether
         # The hosted receipt comes with the portal and receipts stage (B5).
         def receipt_url(context:, payment:) = nil # rubocop:disable Lint/UnusedMethodArgument
 
-        # What Pay delivers for Stripe is a ::Stripe::Event, not a Hash.
+        # What Pay delivers for Stripe is a ::Stripe::Event, not a Hash. The platform and customer the event names let core
+        # attribute it; the platform id is our own metadata, and an unknown platform is refused downstream.
         def normalize_webhook(vendor_event)
+          object = vendor_event.data&.object
           {
             event_id: vendor_event.id,
             event_type: "stripe.#{vendor_event.type}",
             occurred_at: Time.zone.at(vendor_event.created),
             account_ref: vendor_event.try(:account),
+            platform_id: object.try(:metadata)&.[]('bt_platform_id').presence,
+            customer_ref: customer_ref(object),
             livemode: vendor_event.livemode,
             payload: vendor_event.to_hash.deep_stringify_keys
-          }
+          }.compact
         end
 
-        # B0 keeps only identifiers and drops everything else. B3 replaces this with a per-object allow-list.
-        def sanitize_payload(payload)
-          payload = payload.deep_stringify_keys
-          kept = payload.slice('id', 'type', 'created', 'livemode', 'api_version')
-          kept['data'] = { 'object' => payload.dig('data', 'object')&.slice('id', 'object', 'status') || {} }
-          kept
-        end
+        def sanitize_payload(payload) = PayloadSanitizer.call(payload)
 
-        def process_event(event:, context:) # rubocop:disable Lint/UnusedMethodArgument
-          BetterTogether::Billing::EventResult.new(status: :ignored, message: "stripe #{event.event_type} is not handled yet")
+        def process_event(event:, context:)
+          return ignored(event) unless Events::TYPES.include?(event.event_type)
+
+          Events.new(client(context), event:, context:).call
+        rescue ::Stripe::RateLimitError, ::Stripe::APIConnectionError, ::Stripe::APIError
+          BetterTogether::Billing::EventResult.new(status: :retry, retry_reason: 'stripe_unavailable')
         end
 
         private
 
+        def ignored(event)
+          BetterTogether::Billing::EventResult.new(status: :ignored, message: "#{event.event_type} is not handled")
+        end
+
         def client(context, lookup: false) = @client_factory.call(context, lookup:)
+
+        def customer_ref(object)
+          return unless object
+
+          customer = object.respond_to?(:customer) ? object.customer : nil
+          customer.is_a?(String) ? customer : customer.try(:id)
+        end
       end
     end
   end

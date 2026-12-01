@@ -1,0 +1,144 @@
+# frozen_string_literal: true
+
+module BetterTogether
+  module Billing
+    module Stripe
+      # Turns one logged Stripe event into a change in core. The payload only says which Stripe object to look at: the object
+      # is fetched again and core acts on what Stripe says now, so a forged, replayed or out-of-order event cannot grant or
+      # take anything away.
+      class Events
+        HANDLERS = {
+          'checkout.session.completed' => :session_paid,
+          'checkout.session.async_payment_succeeded' => :session_paid,
+          'checkout.session.async_payment_failed' => :session_failed,
+          'checkout.session.expired' => :session_expired,
+          'payment_intent.payment_failed' => :intent_failed
+        }.freeze
+        TYPES = HANDLERS.keys.map { |type| "stripe.#{type}" }.freeze
+        # Pay mirrors the charge from its own webhook; give it a few tries before linking without it.
+        PAY_SYNC_ATTEMPTS = 3
+
+        def initialize(client, event:, context:)
+          @client = client
+          @event = event
+          @context = context
+          @checkout = Checkout.new(client)
+        end
+
+        def call
+          handler = HANDLERS[type]
+          return ignored("stripe #{type} is not handled") unless handler
+
+          send(handler)
+        end
+
+        private
+
+        attr_reader :event, :context
+
+        def type = event.event_type.to_s.delete_prefix('stripe.')
+        def object = event.payload.to_h.deep_stringify_keys.dig('data', 'object').to_h
+
+        # One-time payments and the first payment of a subscription.
+        def session_paid
+          payment = payment_for_session or return missing_payment
+          session = @checkout.fetch(object['id'])
+          return ignored('the session does not belong to this payment') unless ours?(session.metadata, payment)
+          return processing(payment) unless session.payment_status == 'paid'
+
+          settle(payment, session)
+        end
+
+        def settle(payment, session)
+          charge = charge_id(session)
+          pay_charge = pay_charge_for(charge)
+          return waiting('pay_charge_missing') if charge && pay_charge.nil? && event.attempt_count.to_i < PAY_SYNC_ATTEMPTS
+
+          Payments::Succeed.call(payment, reference: charge || session.id, amount_cents: session.amount_total, pay_charge:)
+          adopt(payment, session) || done(:processed, :payment_succeeded, payment)
+        end
+
+        # Binds the subscription Stripe made to the order that bought it, once Pay has mirrored it.
+        def adopt(payment, session)
+          return unless session.mode == 'subscription'
+
+          pay_subscription = pay_subscription_for(session.subscription)
+          return waiting('pay_subscription_missing') unless pay_subscription
+
+          Subscriptions::Adopt.call(pay_subscription:, order: payment.order)
+          done(:processed, :subscription_started, payment)
+        rescue Subscriptions::Adopt::Refused => e
+          done(:alerted, nil, payment, e.message)
+        end
+
+        def session_failed
+          payment = payment_for_session or return missing_payment
+
+          Payments::Fail.call(payment, failure_code: 'declined')
+          done(:alerted, :payment_failed, payment)
+        end
+
+        # The buyer let the session lapse. The order stays open and can be paid again.
+        def session_expired
+          payment = payment_for_session or return missing_payment
+
+          Payments::Fail.call(payment, failure_code: 'expired')
+          done(:processed, :payment_expired, payment)
+        end
+
+        def intent_failed
+          intent = @client.v1.payment_intents.retrieve(object['id'])
+          return ignored('the payment went through after all') if intent.status == 'succeeded'
+
+          payment = payment_for_id(intent.metadata['bt_payment_id']) or return missing_payment(intent.metadata)
+          Payments::Fail.call(payment, failure_code: 'declined')
+          done(:alerted, :payment_failed, payment)
+        end
+
+        def payment_for_session
+          Payment.where(processor: 'stripe', processor_session_reference: object['id'].to_s)
+                 .find { |payment| payment.order.platform_id == context.platform.id }
+        end
+
+        def payment_for_id(id)
+          payment = Payment.find_by(id: id.presence, processor: 'stripe')
+          payment if payment&.order&.platform_id == context.platform.id
+        end
+
+        def ours?(metadata, payment) = metadata && metadata['bt_payment_id'].to_s == payment.id.to_s
+
+        def charge_id(session)
+          intent = session.payment_intent
+          intent.respond_to?(:latest_charge) ? intent.latest_charge.to_s.presence : nil
+        end
+
+        def pay_charge_for(charge)
+          return if charge.blank?
+
+          Pay::Charge.joins(:customer).where(pay_customers: { platform_id: context.platform.id }).find_by(processor_id: charge)
+        end
+
+        def pay_subscription_for(id)
+          return if id.blank?
+
+          Pay::Subscription.joins(:customer).where(pay_customers: { platform_id: context.platform.id }).find_by(processor_id: id.to_s)
+        end
+
+        # An event for an object we made carries our ids, so a missing payment may only be one we have not saved yet.
+        def missing_payment(metadata = object['metadata'])
+          return waiting('payment_not_recorded') if metadata.to_h['bt_payment_id'].present?
+
+          ignored("stripe #{type} is not for a payment of ours")
+        end
+
+        def ignored(message) = EventResult.new(status: :ignored, message:)
+        def processing(payment) = done(:processed, :payment_processing, payment)
+        def waiting(reason) = EventResult.new(status: :retry, retry_reason: reason)
+
+        def done(status, kind, payment, message = nil)
+          EventResult.new(status:, outcome_kind: kind, subject: payment.order, billable_owner: payment.order.buyer, message:)
+        end
+      end
+    end
+  end
+end

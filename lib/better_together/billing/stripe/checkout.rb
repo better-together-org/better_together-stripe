@@ -30,6 +30,11 @@ module BetterTogether
           { status: session.payment_status, session_status: session.status }
         end
 
+        # The session as Stripe has it now, with its payment intent so the charge is known.
+        def fetch(session_id)
+          @client.v1.checkout.sessions.retrieve(session_id, { expand: ['payment_intent'] })
+        end
+
         # Lets a session that can still be paid lapse, so a buyer cannot pay an order core has released.
         def release(session_id, idempotency_key:)
           return if session_id.blank?
