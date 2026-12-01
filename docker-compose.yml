@@ -1,0 +1,21 @@
+# Local development helpers for this gem. The gem has no app of its own: the Stripe CLI forwards Stripe's test-mode webhooks
+# to whichever Community Engine host app (or the CE dummy app) you run on this machine.
+services:
+  stripe-cli:
+    # Started by bin/dc whenever STRIPE_PRIVATE_KEY is set in .env, and kept running until you stop it.
+    image: stripe/stripe-cli:v1.55.17
+    container_name: better-together-stripe-cli
+    restart: unless-stopped
+    # Pay mirrors charges, customers and subscriptions from events of its own besides the ones the adapter handles, and ignores
+    # any nobody subscribed to, so every snapshot event is forwarded.
+    # The key is read from the environment (STRIPE_API_KEY), never from the command line, so it is not in `ps` or the logs.
+    command: >
+      listen
+      --all-snapshot
+      --forward-to ${STRIPE_FORWARD_URL:-http://host.docker.internal:3000/pay/webhooks/stripe}
+    environment:
+      STRIPE_API_KEY: ${STRIPE_PRIVATE_KEY:-}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    profiles:
+      - stripe

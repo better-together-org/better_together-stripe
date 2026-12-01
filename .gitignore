@@ -13,6 +13,7 @@ pickle-email-*.html
 # Secrets and environment
 .env
 .env.*
+!.env.example
 docker-env.conf
 config/master.key
 
