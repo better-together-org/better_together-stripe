@@ -84,7 +84,6 @@ jobs:
       - name: Prepare the database
         run: |
           export BUNDLE_GEMFILE="$GITHUB_WORKSPACE/Gemfile"
-          export BUNDLE_GEMFILE="$GITHUB_WORKSPACE/Gemfile"
           cd "$(bundle show better_together)/spec/dummy"
           bundle exec rails db:create db:schema:load
 
