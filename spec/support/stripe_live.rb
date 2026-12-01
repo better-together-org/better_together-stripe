@@ -73,7 +73,7 @@ module StripeLiveHelpers
   def in_any_frame(wait: 60)
     deadline = Time.zone.now + wait
     loop do
-      page.all('iframe', visible: :all).find_each do |frame|
+      page.all('iframe', visible: :all).to_a.each do |frame|
         page.within_frame(frame) { return yield }
       rescue Capybara::ElementNotFound, Selenium::WebDriver::Error::WebDriverError
         next
