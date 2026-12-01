@@ -32,7 +32,7 @@ module BetterTogether
 
         def processor_name = :stripe
 
-        def capabilities = %i[checkout catalog_sync lookups refunds]
+        def capabilities = %i[checkout portal catalog_sync lookups refunds]
 
         # Pay's ingestion allow-list, matched by prefix. Refund and dispute events join in B4.
         def webhook_event_types = Events::TYPES
@@ -81,8 +81,16 @@ module BetterTogether
         # Stripe-hosted checkout handles any bank step itself, so there is no separate page to send the buyer to.
         def payment_action_url(context:, order:) = nil # rubocop:disable Lint/UnusedMethodArgument
 
-        # The hosted receipt comes with the portal and receipts stage (B5).
-        def receipt_url(context:, payment:) = nil # rubocop:disable Lint/UnusedMethodArgument
+        # Stripe's hosted receipt for the charge the payment settled with, or nothing when Stripe cannot be reached.
+        def receipt_url(context:, payment:)
+          Errors.guard { Portal.new(client(context)).receipt_url(payment.processor_reference) }
+        rescue ProcessorAdapter::LookupError
+          nil
+        end
+
+        def create_portal_session(context:, owner:, return_url:)
+          Errors.guard { Portal.new(client(context)).session_url(owner:, platform: context.platform, return_url:) }
+        end
 
         # Refunds a charge. Stripe works out the currency from the charge, so it is not sent.
         def refund(context:, payment_reference:, amount_cents:, currency:, idempotency_key:, reason: nil) # rubocop:disable Lint/UnusedMethodArgument
