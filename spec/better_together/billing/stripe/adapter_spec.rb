@@ -33,8 +33,8 @@ RSpec.describe BetterTogether::Billing::Stripe::Adapter do
     let(:adapter) { described_class.new(client_factory: ->(_context, **) { fake }) }
     let(:context) { BetterTogether::Billing::ProcessorContext.new(platform: BetterTogether::Platform.new, processor: :stripe) }
 
-    it 'advertises catalog sync and lookups and the kinds it can look up' do
-      expect(adapter.capabilities).to contain_exactly(:catalog_sync, :lookups)
+    it 'advertises checkout, catalog sync and lookups and the kinds it can look up' do
+      expect(adapter.capabilities).to contain_exactly(:checkout, :catalog_sync, :lookups)
       expect(adapter.lookup_kinds).to eq(%i[products prices])
     end
 

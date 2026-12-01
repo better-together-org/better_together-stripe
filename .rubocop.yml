@@ -39,3 +39,5 @@ Metrics/ModuleLength:
     - 'spec/**/*'
 Layout/LineLength:
   Max: 140
+Metrics/ParameterLists:
+  CountKeywordArgs: false

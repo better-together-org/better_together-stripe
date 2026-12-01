@@ -32,7 +32,7 @@ module BetterTogether
 
         def processor_name = :stripe
 
-        def capabilities = %i[catalog_sync lookups]
+        def capabilities = %i[checkout catalog_sync lookups]
 
         # Pay's ingestion allow-list, matched by prefix. Grows with the webhook stage (B3).
         def webhook_event_types = []
@@ -56,6 +56,33 @@ module BetterTogether
         def lookup(context:, kind:, search: nil, scope: {}, limit: 25)
           Errors.guard { Lookups.new(client(context, lookup: true)).call(kind:, search:, scope:, limit:) }
         end
+
+        def create_checkout_session(context:, order:, payment:, success_url:, cancel_url:, idempotency_key:, metadata:,
+                                    tax_cents:, included_tax_cents:, prices_include_tax:, mode:, lines:) # rubocop:disable Lint/UnusedMethodArgument
+          Errors.guard do
+            Checkout.new(client(context)).create(context:, order:, payment:, success_url:, cancel_url:, idempotency_key:, metadata:,
+                                                 tax_cents:, mode:, lines:)
+          end
+        end
+
+        def sync_checkout_session(context:, checkout_session_id:)
+          Errors.guard { Checkout.new(client(context)).status(checkout_session_id) }
+        end
+
+        def release_payment(context:, payment:, idempotency_key:)
+          Errors.guard { Checkout.new(client(context)).release(payment.processor_session_reference, idempotency_key:) }
+        end
+
+        # Stripe's own state for the payment's session; B3 grows this to the payment intent.
+        def reconcile_payment(context:, payment:)
+          Errors.guard { Checkout.new(client(context)).status(payment.processor_session_reference) }
+        end
+
+        # Stripe-hosted checkout handles any bank step itself, so there is no separate page to send the buyer to.
+        def payment_action_url(context:, order:) = nil # rubocop:disable Lint/UnusedMethodArgument
+
+        # The hosted receipt comes with the portal and receipts stage (B5).
+        def receipt_url(context:, payment:) = nil # rubocop:disable Lint/UnusedMethodArgument
 
         # What Pay delivers for Stripe is a ::Stripe::Event, not a Hash.
         def normalize_webhook(vendor_event)
