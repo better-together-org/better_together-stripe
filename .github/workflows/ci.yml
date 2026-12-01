@@ -98,7 +98,7 @@ jobs:
 
       - name: Keep browser artifacts on failure
         if: failure() && matrix.suite == 'browser'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-artifacts
           path: tmp/capybara-artifacts
