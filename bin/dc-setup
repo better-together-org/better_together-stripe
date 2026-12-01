@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Creates the test database and loads Community Engine's schema into it (once, or after bumping the CE pin).
+set -euo pipefail
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dc-run" bash -c 'cd "$(bundle show better_together)/spec/dummy" && RAILS_ENV=test bundle exec rails db:create db:schema:load'

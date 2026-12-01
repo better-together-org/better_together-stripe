@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run a Rails command inside the dummy app directory:  bin/dc-run-dummy bin/rails dummy:prepare dummy:seed
+set -euo pipefail
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$repo_root/bin/dc-run" bash -c 'cd spec/dummy && "$@"' _ "$@"

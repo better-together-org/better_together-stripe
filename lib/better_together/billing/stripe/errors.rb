@@ -16,8 +16,16 @@ module BetterTogether
           raise ProcessorAdapter::LookupError, 'Stripe is unavailable right now. Try again shortly.'
         rescue ::Stripe::AuthenticationError, ::Stripe::PermissionError
           raise ProcessorAdapter::LookupError, 'Stripe did not accept the configured credentials.'
-        rescue ::Stripe::InvalidRequestError, ::Stripe::StripeError
+        rescue ::Stripe::InvalidRequestError, ::Stripe::StripeError => e
+          log(e)
           raise ProcessorAdapter::LookupError, 'Stripe rejected the request.'
+        end
+
+        # Stripe's own words are for the operator's log only, never for a page.
+        def log(error)
+          code = error.respond_to?(:code) ? error.code : nil
+          param = error.respond_to?(:param) ? error.param : nil
+          Rails.logger.warn("[stripe] #{error.class} code=#{code} param=#{param}: #{error.message.to_s.truncate(300)}")
         end
 
         def missing?(error)

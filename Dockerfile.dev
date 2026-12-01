@@ -1,0 +1,17 @@
+# Development and browser-test image for this gem, built like Community Engine's own Dockerfile.dev:
+# Ruby, Postgres client libraries, and Chromium with its driver so Capybara and Selenium specs run in a container.
+FROM ruby:3.4.13
+
+RUN apt-get update -qq \
+  && apt-get install -y build-essential postgresql-client libpq-dev nodejs libssl-dev apt-transport-https \
+  ca-certificates libvips42 nano git chromium chromium-driver \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN gem install bundler:2.4.13
+
+WORKDIR /better_together-stripe
+
+# Bundle first so a code change does not repeat the install; the source itself is bind mounted at run time.
+COPY Gemfile Gemfile.lock better_together-stripe.gemspec ./
+COPY lib/better_together/billing/stripe/version.rb lib/better_together/billing/stripe/version.rb
+RUN bundle install --jobs 4

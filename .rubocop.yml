@@ -39,5 +39,10 @@ Metrics/ModuleLength:
     - 'spec/**/*'
 Layout/LineLength:
   Max: 140
+  Exclude:
+    - 'spec/dummy/script/*'
 Metrics/ParameterLists:
   CountKeywordArgs: false
+Naming/FileName:
+  Exclude:
+    - 'lib/better_together-stripe.rb'

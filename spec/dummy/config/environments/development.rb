@@ -91,6 +91,7 @@ Rails.application.configure do
 
   # The Stripe CLI container forwards webhooks to this app as host.docker.internal.
   config.hosts << 'host.docker.internal'
+  config.hosts << 'app' # the Stripe CLI and the browser specs reach the app by its compose service name
 
   BetterErrors::Middleware.allow_ip! '0.0.0.0/0' if defined?(BetterErrors)
 

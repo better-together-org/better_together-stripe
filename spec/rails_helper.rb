@@ -14,3 +14,5 @@ require File.expand_path('spec/rails_helper', better_together_path)
 require 'better_together/billing/stripe'
 BetterTogether::StripeGem.load_and_register!
 require 'better_together/billing/rspec'
+require_relative 'support/stripe_live'
+require_relative 'support/stripe_journey'

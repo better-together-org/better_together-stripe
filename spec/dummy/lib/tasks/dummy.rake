@@ -35,7 +35,5 @@ namespace :dummy do
     steward = BetterTogether::User.find_by!(email: 'steward@example.test').person
     role = BetterTogether::Role.find_by!(identifier: 'platform_steward')
     platform.person_platform_memberships.find_or_create_by!(member: steward, role:) { |m| m.status = 'active' }
-
-    puts "Seeded #{platform.name}: steward@example.test and buyer@example.test (password in DUMMY_PASSWORD or the default)"
   end
 end

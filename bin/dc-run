@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run a command in the test image, inside this stack's network (db, redis, app), as the host user.
+#   bin/dc-run bundle exec rspec spec
+#   bin/dc-run bundle exec rubocop
+set -euo pipefail
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+export DC_UID="$(id -u)" DC_GID="$(id -g)"
+./bin/dc up -d db redis >/dev/null
+# CE's checkout and its dummy app, inside the bundle volume, writes log/ and tmp/ when specs boot it; make them writable for the host user.
+./bin/dc run --rm --no-deps -T -u root test bash -c 'for g in /usr/local/bundle/bundler/gems/community-engine-rails-*; do for d in "$g" "$g/spec/dummy"; do mkdir -p "$d/log" "$d/tmp" "$d/storage" "$d/coverage" && chmod -R a+rwX "$d/log" "$d/tmp" "$d/storage" "$d/coverage"; done; done' >/dev/null
+tty_flag=(); [ -t 1 ] || tty_flag=(-T)
+exec ./bin/dc run --rm --no-deps "${tty_flag[@]}" test "$@"
