@@ -5,7 +5,7 @@ require 'rails_helper'
 RSpec.describe BetterTogether::Billing::Stripe::Adapter do
   let(:adapter) { described_class.new }
   let(:vendor_event) do
-    ::Stripe::Event.construct_from(
+    Stripe::Event.construct_from(
       id: 'evt_1', object: 'event', type: 'charge.refunded', created: 1_700_000_000, livemode: false,
       api_version: BetterTogether::Billing::Stripe::API_VERSION,
       data: { object: { id: 'ch_1', object: 'charge', status: 'succeeded', billing_details: { email: 'a@b.c' } } }
@@ -26,6 +26,33 @@ RSpec.describe BetterTogether::Billing::Stripe::Adapter do
     payload = adapter.normalize_webhook(vendor_event)[:payload]
 
     expect(adapter.sanitize_payload(payload).to_s).not_to include('a@b.c')
+  end
+
+  describe 'catalog and lookups' do
+    let(:fake) { FakeStripeClient.new }
+    let(:adapter) { described_class.new(client_factory: ->(_context, **) { fake }) }
+    let(:context) { BetterTogether::Billing::ProcessorContext.new(platform: BetterTogether::Platform.new, processor: :stripe) }
+
+    it 'advertises catalog sync and lookups and the kinds it can look up' do
+      expect(adapter.capabilities).to contain_exactly(:catalog_sync, :lookups)
+      expect(adapter.lookup_kinds).to eq(%i[products prices])
+    end
+
+    it 'turns a Stripe failure into a LookupError with a message that is safe to show' do
+      allow(fake.products).to receive(:list).and_raise(Stripe::APIConnectionError.new('sk_live_secret leaked in vendor text'))
+
+      expect { adapter.lookup(context:, kind: :products) }
+        .to raise_error(BetterTogether::Billing::ProcessorAdapter::LookupError, /unavailable/)
+    end
+
+    it 'says so plainly when no key is configured' do
+      adapter = described_class.new(client_factory: lambda { |_context, **|
+        raise BetterTogether::Billing::Stripe::Client::NotConfigured, 'Stripe is not configured for this platform'
+      })
+
+      expect { adapter.lookup(context:, kind: :products) }
+        .to raise_error(BetterTogether::Billing::ProcessorAdapter::LookupError, /not configured/)
+    end
   end
 
   it 'ignores an event it does not handle yet' do
