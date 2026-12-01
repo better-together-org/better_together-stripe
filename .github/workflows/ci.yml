@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RAILS_ENV: test
+  DATABASE_URL: "postgis://rails:password@localhost:5432/rails_test"
+  REDIS_URL: "redis://localhost:6379/0"
+  SEARCH_BACKEND: "pg_search"
+  BT_BILLING_ENABLED: "true"
+
+jobs:
+  rubocop:
+    name: RuboCop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec rubocop --parallel
+
+  rspec:
+    name: RSpec (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [hermetic, browser]
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_DB: rails_test
+          POSTGRES_USER: rails
+          POSTGRES_PASSWORD: password
+        options: >-
+          --health-cmd "pg_isready -U rails -d rails_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+
+      # ruby-vips loads libvips through FFI, so only the runtime library is needed.
+      - name: Install libvips
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends libvips42t64 || sudo apt-get -qq install -y --no-install-recommends libvips42
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # The specs run inside Community Engine's dummy app at the commit pinned by CE_REF, so load its schema.
+      - name: Prepare the database
+        run: |
+          cd "$(bundle show better_together)/spec/dummy"
+          bundle exec rails db:create db:schema:load
+
+      # Hermetic specs never touch the network or a browser. The live Stripe specs skip themselves without test keys.
+      - name: Run hermetic specs
+        if: matrix.suite == 'hermetic'
+        run: bundle exec rspec spec --tag '~js' --tag '~feature' --tag '~system' --exclude-pattern 'spec/live/**/*_spec.rb'
+
+      - name: Run browser specs
+        if: matrix.suite == 'browser'
+        run: bundle exec rspec spec --tag js --tag feature --tag system --exclude-pattern 'spec/live/**/*_spec.rb'
+
+      - name: Keep browser artifacts on failure
+        if: failure() && matrix.suite == 'browser'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-artifacts
+          path: tmp/capybara-artifacts
+          if-no-files-found: ignore
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [rubocop, rspec]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [[ "${{ needs.rubocop.result }}" == "success" && "${{ needs.rspec.result }}" == "success" ]] || { echo "::error::a required job did not pass"; exit 1; }

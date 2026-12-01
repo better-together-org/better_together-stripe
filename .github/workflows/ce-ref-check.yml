@@ -1,0 +1,97 @@
+name: CE pin check
+
+# The gem pins Community Engine to one commit (CE_REF in the Gemfile). This runs the suite against CE's current
+# feature/billing and main tips weekly and on demand, so a core change that breaks the processor contract shows up
+# here before anyone moves the pin. It never edits the repository.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [Gemfile, Gemfile.lock]
+
+permissions:
+  contents: read
+
+env:
+  RAILS_ENV: test
+  DATABASE_URL: "postgis://rails:password@localhost:5432/rails_test"
+  REDIS_URL: "redis://localhost:6379/0"
+  BT_BILLING_ENABLED: "true"
+
+jobs:
+  how-far-behind:
+    name: How far behind is CE_REF
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - name: Compare the pin with CE branch tips
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref=$(grep -oE "CE_REF = '[0-9a-f]{40}'" Gemfile | grep -oE '[0-9a-f]{40}')
+          {
+            echo "### CE_REF \`${ref:0:9}\`"
+            for branch in feature/billing main; do
+              behind=$(gh api "repos/better-together-org/community-engine-rails/compare/${ref}...${branch}" --jq '.ahead_by' 2>/dev/null || echo "unknown")
+              echo "- ${branch} is ${behind} commit(s) ahead of the pin"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  against-tip:
+    name: Specs against CE ${{ matrix.ref }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feature/billing, main]
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_DB: rails_test
+          POSTGRES_USER: rails
+          POSTGRES_PASSWORD: password
+        options: >-
+          --health-cmd "pg_isready -U rails -d rails_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+      - name: Install libvips
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends libvips42t64 || sudo apt-get -qq install -y --no-install-recommends libvips42
+      - uses: ruby/setup-ruby@v1
+      # Point the pin at the branch tip for this run only; the working tree change is never committed.
+      - name: Resolve CE at ${{ matrix.ref }}
+        run: |
+          sha=$(git ls-remote https://github.com/better-together-org/community-engine-rails.git "refs/heads/${{ matrix.ref }}" | cut -f1)
+          echo "CE ${{ matrix.ref }} is ${sha}" >> "$GITHUB_STEP_SUMMARY"
+          sed -i -E "s/CE_REF = '[0-9a-f]{40}'/CE_REF = '${sha}'/" Gemfile
+          bundle config set deployment false
+          bundle lock --update better_together
+          bundle install --jobs 4 --retry 3
+      - name: Prepare the database
+        run: |
+          cd "$(bundle show better_together)/spec/dummy"
+          bundle exec rails db:create db:schema:load
+      - run: bundle exec rspec spec --tag '~js' --tag '~feature' --tag '~system' --exclude-pattern 'spec/live/**/*_spec.rb'

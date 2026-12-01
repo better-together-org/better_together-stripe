@@ -4,7 +4,7 @@ Stripe payment processor for [Better Together Community Engine](https://github.c
 
 Core billing never calls a vendor SDK. This gem registers a `BetterTogether::Billing::Stripe::Adapter` that implements the core `ProcessorAdapter` contract (`docs/billing/processor-adapters.md` in Community Engine).
 
-Status: B0 skeleton. It registers, advertises no capabilities yet and ignores events. Stages: B1 catalog sync and lookups, B2 checkout and return, B3 webhooks, B4 refunds and disputes, B5 portal and receipts, B6 test-account walk, B7 release.
+Status: B0 to B5 are built (catalog sync and lookups, checkout and return, webhooks, refunds and disputes, portal and receipts). Left: B6, the walk against a Stripe test account, and B7, the release. CI runs on GitHub Actions (see `.github/workflows`).
 
 ## Requirements
 
