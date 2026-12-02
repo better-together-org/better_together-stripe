@@ -9,8 +9,10 @@ flowchart TD
   K -- checkout.session.completed and paid --> OK[Payments::Succeed then Orders::Settle]
   K -- refund or charge.refunded --> RF[Refunds::Resolve]
   K -- dispute opened or closed --> AL[Steward alert, nothing reversed]
+  K -- invoice.paid or payment_failed --> IV[Pay row synced from Stripe, renewal or past due]
   K -- session expired or async failed --> EX[Payment released or failed]
   K -- Pay mirror lags --> RT[Return retry, event replays later]
   OK --> N[SyncEntitlementJob grants access]
   RF --> N
+  IV --> N
   S -. same event again .-> D[Idempotent: no change]

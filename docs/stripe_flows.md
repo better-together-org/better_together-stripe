@@ -29,6 +29,8 @@ sequenceDiagram
   Stripe->>CE: Signed webhook (see the webhook flow)
 ```
 
+Rendered: [PNG](diagrams/exports/png/stripe_checkout_flow.png), [SVG](diagrams/exports/svg/stripe_checkout_flow.svg).
+
 ### Stripe events reach the app
 
 ```mermaid
@@ -43,12 +45,16 @@ flowchart TD
   K -- checkout.session.completed and paid --> OK[Payments::Succeed then Orders::Settle]
   K -- refund or charge.refunded --> RF[Refunds::Resolve]
   K -- dispute opened or closed --> AL[Steward alert, nothing reversed]
+  K -- invoice.paid or payment_failed --> IV[Pay row synced from Stripe, renewal or past due]
   K -- session expired or async failed --> EX[Payment released or failed]
   K -- Pay mirror lags --> RT[Return retry, event replays later]
   OK --> N[SyncEntitlementJob grants access]
   RF --> N
+  IV --> N
   S -. same event again .-> D[Idempotent: no change]
 ```
+
+Rendered: [PNG](diagrams/exports/png/stripe_webhook_flow.png), [SVG](diagrams/exports/svg/stripe_webhook_flow.svg).
 
 ### A steward refunds a sale
 
@@ -71,6 +77,8 @@ sequenceDiagram
   Note over Steward,Stripe: Asking for more than is left is refused with a safe message
 ```
 
+Rendered: [PNG](diagrams/exports/png/stripe_refund_flow.png), [SVG](diagrams/exports/svg/stripe_refund_flow.svg).
+
 ### A plan reaches Stripe
 
 ```mermaid
@@ -85,6 +93,29 @@ flowchart LR
   G --> H[Plan shows Synced and the Stripe price id]
   B -. failure .-> I[Plan shows Failed with a plain reason and a retry]
 ```
+
+Rendered: [PNG](diagrams/exports/png/stripe_plan_sync_flow.png), [SVG](diagrams/exports/svg/stripe_plan_sync_flow.svg).
+
+### A subscription renews
+
+```mermaid
+flowchart TD
+  C[Stripe charges the renewal invoice] --> Q{Paid?}
+  Q -- yes --> IP[invoice.paid]
+  Q -- no --> IF[invoice.payment_failed]
+  IP --> F{First invoice?}
+  F -- yes --> CS[Left to its Checkout session]
+  F -- no --> FS[Find the Pay subscription by Stripe id, this platform only]
+  IF --> FS
+  FS --> M{Mirrored by Pay yet?}
+  M -- no --> RT[Retry, then ignore as not ours]
+  M -- yes --> SY[Fetch the subscription from Stripe and sync Pay's row]
+  SY --> CH[Core sees the row change and recomputes access]
+  CH --> OP[Paid: subscription_renewing]
+  CH --> OF[Failed: subscription_past_due alert, grace period starts]
+```
+
+Rendered: [PNG](diagrams/exports/png/stripe_renewal_flow.png), [SVG](diagrams/exports/svg/stripe_renewal_flow.svg).
 
 ## Screenshots
 
