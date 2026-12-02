@@ -79,7 +79,7 @@ module BetterTogether
         end
 
         def session_failed
-          payment = payment_for_session or return missing_payment
+          payment = payment_for_session or return replaced_or_missing
 
           Payments::Fail.call(payment, failure_code: 'declined')
           done(:alerted, :payment_failed, payment)
@@ -87,7 +87,7 @@ module BetterTogether
 
         # The buyer let the session lapse. The order stays open and can be paid again.
         def session_expired
-          payment = payment_for_session or return missing_payment
+          payment = payment_for_session or return replaced_or_missing
 
           Payments::Fail.call(payment, failure_code: 'expired')
           done(:processed, :payment_expired, payment)
@@ -215,6 +215,16 @@ module BetterTogether
           return if id.blank?
 
           Pay::Subscription.joins(:customer).where(pay_customers: { platform_id: context.platform.id }).find_by(processor_id: id.to_s)
+        end
+
+        # Paying again expires the earlier session on purpose, so its expiry or failure arrives for a session the payment no longer
+        # holds. Nothing is left to do for it, and waiting would only retry until it dead-letters. A session that was PAID is never
+        # treated this way: money taken on a replaced session must stay a visible retry, not be dropped.
+        def replaced_or_missing
+          payment_id = object['metadata'].to_h['bt_payment_id']
+          return ignored('the session was replaced by a newer one for the same payment') if payment_for_id(payment_id)
+
+          missing_payment
         end
 
         # An event for an object we made carries our ids, so a missing payment may only be one we have not saved yet.

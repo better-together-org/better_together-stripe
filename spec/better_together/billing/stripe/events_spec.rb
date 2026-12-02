@@ -82,6 +82,27 @@ RSpec.describe BetterTogether::Billing::Stripe::Events do
       expect(payment_id).to be_present
     end
 
+    context 'when the payment moved on to a newer session' do
+      before { payment.update!(processor_session_reference: 'cs_newer') }
+
+      it 'ignores the expiry of the replaced session without retrying' do
+        event.update!(event_type: 'stripe.checkout.session.expired')
+
+        expect(run).to have_attributes(status: :ignored)
+        expect(payment.reload.status).to eq('pending')
+      end
+
+      it 'ignores the failure of the replaced session without retrying' do
+        event.update!(event_type: 'stripe.checkout.session.async_payment_failed')
+
+        expect(run).to have_attributes(status: :ignored)
+      end
+
+      it 'keeps a paid replaced session a retry so the money is not dropped' do
+        expect(run).to have_attributes(status: :retry, retry_reason: 'payment_not_recorded')
+      end
+    end
+
     it 'ignores a session that carries none of our ids' do
       event.update!(payload: { 'id' => 'evt_1', 'data' => { 'object' => { 'id' => 'cs_1', 'metadata' => {} } } })
       payment.update!(processor_session_reference: 'cs_other')
