@@ -131,11 +131,11 @@ RSpec.shared_context 'with a live stripe buyer' do
   end
 
   # Signs in, places the order and presses Pay, which sends the browser to Stripe. Returns the order.
-  def go_to_stripe(stripe_customer: nil)
+  def go_to_stripe(stripe_customer: nil, **address)
     skip 'Stripe plan did not sync' unless stripe_plan.processor_price_id.to_s.start_with?('price_')
     capybara_login_as_user
     adopt_stripe_customer(stripe_customer) if stripe_customer
-    order = place_checkout('stripe', target: stripe_plan)
+    order = place_checkout('stripe', target: stripe_plan, **address)
     # Core's Pay form lets Turbo follow the redirect, which a cross-origin address refuses; until core sets data-turbo=false, do it here.
     page.execute_script("document.querySelectorAll('form[action$=\"/pay\"]').forEach(f => f.setAttribute('data-turbo', 'false'))")
     click_button I18n.t('better_together.billing.orders.pay_button')
