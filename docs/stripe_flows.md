@@ -97,6 +97,14 @@ flowchart LR
 
 ![stripe_live_hosted_checkout_card on desktop](screenshots/desktop/stripe_live_hosted_checkout_card.png)
 
+### live hosted checkout declined
+
+![stripe_live_hosted_checkout_declined on desktop](screenshots/desktop/stripe_live_hosted_checkout_declined.png)
+
+### live order after cancel on stripe
+
+![stripe_live_order_after_cancel_on_stripe on desktop](screenshots/desktop/stripe_live_order_after_cancel_on_stripe.png)
+
 ### live order paid after return
 
 ![stripe_live_order_paid_after_return on desktop](screenshots/desktop/stripe_live_order_paid_after_return.png)

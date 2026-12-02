@@ -44,10 +44,10 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_checkout_spec, stripe_orders_spec |
 | B2 | buyer | zero-decimal currency (JPY) charges the exact amount | checkout_spec | n/a | - | - |
 | B3 | buyer | tax appears as its own line and the Stripe total equals the order total | checkout_spec | n/a | - | stripe_orders_spec |
-| B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | - | - |
-| B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | - | - |
+| B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | payment_outcomes_spec | - |
+| B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | payment_outcomes_spec | - |
 | B6 | buyer | back from Stripe before the webhook shows processing, then paid | - | n/a | hosted_checkout_spec | - |
-| B7 | buyer | a card that needs 3-D Secure completes after the challenge, and fails cleanly when the challenge is failed | events_spec | n/a | - | - |
+| B7 | buyer | a card that needs 3-D Secure completes after the challenge, and fails cleanly when the challenge is failed | events_spec | n/a | payment_outcomes_spec | - |
 | B8 | buyer | a delayed payment settles only when Stripe says it succeeded | events_spec, webhook_delivery_spec | n/a | n/a | n/a |
 | B9 | buyer | an expired session is released and cannot be paid | checkout_spec | n/a | - | - |
 | B10 | buyer | the order page never shows Stripe error text | errors_spec | n/a | n/a | n/a |
@@ -69,7 +69,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | stripe_orders_spec |
 | D3 | steward | refunding more than is left is refused with a safe message | refunds_spec | n/a | - | n/a |
 | D4 | steward | a failed refund is recorded as failed | events_spec | n/a | n/a | n/a |
-| D5 | finance | a dispute on a real payment is flagged on its order and alerts once | events_spec | n/a | - | - |
+| D5 | finance | a dispute on a real payment is flagged on its order and alerts once | events_spec | n/a | payment_outcomes_spec | - |
 | D6 | finance | a closed dispute updates the flag | events_spec | n/a | n/a | n/a |
 | D7 | buyer | manage the card in Stripe's billing portal | portal_spec | C core UI | n/a | n/a |
 | D8 | buyer | open Stripe's hosted receipt for a paid order | portal_spec | C core UI | - | n/a |
