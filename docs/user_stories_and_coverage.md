@@ -57,8 +57,8 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
 | C1 | buyer | subscribe monthly and the first invoice settles the order | events_spec | n/a | - | - |
-| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | events_spec | n/a | - | - |
-| C3 | buyer | a failed renewal alerts and starts the grace period | events_spec | n/a | - | - |
+| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | - (gap: no invoice handler yet) | n/a | - | - |
+| C3 | buyer | a failed renewal alerts and starts the grace period | - (gap: no invoice handler yet) | n/a | - | - |
 | C4 | buyer | a second live subscription to the same plan is refused | checkout_spec | n/a | n/a | n/a |
 
 ## D. Refunds, disputes, portal, receipts
@@ -69,7 +69,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | stripe_orders_spec |
 | D3 | steward | refunding more than is left is refused with a safe message | refunds_spec | n/a | - | n/a |
 | D4 | steward | a failed refund is recorded as failed | events_spec | n/a | n/a | n/a |
-| D5 | finance | a dispute on a real payment is flagged on its order and alerts once | events_spec | n/a | payment_outcomes_spec | - |
+| D5 | finance | a dispute on a real payment alerts the steward once and leaves the order paid (core has no dispute flag) | events_spec | n/a | payment_outcomes_spec | - |
 | D6 | finance | a closed dispute updates the flag | events_spec | n/a | n/a | n/a |
 | D7 | buyer | manage the card in Stripe's billing portal | portal_spec | C core UI | n/a | n/a |
 | D8 | buyer | open Stripe's hosted receipt for a paid order | portal_spec | C core UI | - | n/a |
