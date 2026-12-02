@@ -51,9 +51,9 @@ module StripeLiveHelpers
             dispute: '4000000000000259', insufficient: '4000000000009995' }.freeze
 
   # Fills Stripe's hosted Checkout page with a test card and pays. The form lives in a Stripe frame; every wait is on the page.
-  def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer')
+  def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer', shot: true)
     expect(page).to have_current_path(/checkout\.stripe\.com/, url: true, wait: 60), -> { "at #{page.current_url}" }
-    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) }
+    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) } if email
     in_any_frame do
       find('[data-testid=payment-accordion-wrapper]', wait: 1)
       page.execute_script("Array.from(document.querySelectorAll('*')).find(e => e.children.length === 0 && e.textContent.trim() === 'Card').click()")
@@ -65,7 +65,7 @@ module StripeLiveHelpers
       find('#payment-nameInput').set(name)
       find('#payment-countryInput').select('Canada') if page.has_css?('#payment-countryInput', wait: 1)
       find('#payment-postalCodeInput', wait: 1).set('A1A 1A1') if page.has_css?('#payment-postalCodeInput', wait: 1)
-      live_shot('hosted_checkout_card')
+      live_shot('hosted_checkout_card') if shot
       find('[data-testid=payment-form-submit-button]').click
     end
   end
@@ -131,14 +131,21 @@ RSpec.shared_context 'with a live stripe buyer' do
   end
 
   # Signs in, places the order and presses Pay, which sends the browser to Stripe. Returns the order.
-  def go_to_stripe
+  def go_to_stripe(stripe_customer: nil)
     skip 'Stripe plan did not sync' unless stripe_plan.processor_price_id.to_s.start_with?('price_')
     capybara_login_as_user
+    adopt_stripe_customer(stripe_customer) if stripe_customer
     order = place_checkout('stripe', target: stripe_plan)
     # Core's Pay form lets Turbo follow the redirect, which a cross-origin address refuses; until core sets data-turbo=false, do it here.
     page.execute_script("document.querySelectorAll('form[action$=\"/pay\"]').forEach(f => f.setAttribute('data-turbo', 'false'))")
     click_button I18n.t('better_together.billing.orders.pay_button')
     order
+  end
+
+  # Makes a Stripe customer the signed-in buyer's, so what Stripe does for it (such as a test clock's renewals) reaches them.
+  def adopt_stripe_customer(stripe_customer)
+    person = BetterTogether::User.find_by!(email: 'user@example.test').person
+    person.add_payment_processor(:stripe, platform: host_platform).update!(processor_id: stripe_customer)
   end
 
   # Replays what Stripe produced so far, signed, and lets the job chain finish. Returns [type, http status] pairs.
