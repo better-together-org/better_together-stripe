@@ -1,0 +1,16 @@
+---
+title: 'Order: ready to pay on Stripe'
+audience:
+- buyer
+journey_step: As a buyer, I am sent to Stripe to pay.
+callouts:
+- :id: pay
+  :title: Pay now
+  :description: Goes to Stripe; no card data touches this site.
+- :id: balance
+  :title: Balance
+  :description: What is still to pay.
+accessibility_notes: Every callout targets a labelled region; text is translated in
+  en, es, fr and uk.
+slug: stripe_order_awaiting_payment
+device: mobile

@@ -1,5 +1,8 @@
 fr:
   better_together:
     billing:
+      plans:
+        payment_method_names:
+          stripe: Carte de crédit
       stripe:
         tax_line: Taxe

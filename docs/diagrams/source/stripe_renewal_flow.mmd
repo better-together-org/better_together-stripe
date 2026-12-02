@@ -1,0 +1,14 @@
+flowchart TD
+  C[Stripe charges the renewal invoice] --> Q{Paid?}
+  Q -- yes --> IP[invoice.paid]
+  Q -- no --> IF[invoice.payment_failed]
+  IP --> F{First invoice?}
+  F -- yes --> CS[Left to its Checkout session]
+  F -- no --> FS[Find the Pay subscription by Stripe id, this platform only]
+  IF --> FS
+  FS --> M{Mirrored by Pay yet?}
+  M -- no --> RT[Retry, then ignore as not ours]
+  M -- yes --> SY[Fetch the subscription from Stripe and sync Pay's row]
+  SY --> CH[Core sees the row change and recomputes access]
+  CH --> OP[Paid: subscription_renewing]
+  CH --> OF[Failed: subscription_past_due alert, grace period starts]

@@ -33,7 +33,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | A1 | operator | the adapter registers once, with a stable capability list | adapter_spec | n/a | n/a | n/a |
 | A2 | operator | no key means Stripe is not offered and the message names no secret | client_spec, errors_spec | stripe_method_choice_spec | n/a | n/a |
 | A3 | operator | the real SDK client builds with the installed stripe-ruby | client_spec | n/a | n/a | n/a |
-| A4 | steward | a plan created in the steward form is pushed to Stripe and shows as synced | catalog_spec | stripe_method_choice_spec | hosted_checkout_spec | - |
+| A4 | steward | a plan created in the steward form is pushed to Stripe and shows as synced | catalog_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_plans_spec |
 | A5 | steward | an amount change makes a new Stripe price and leaves the old one | catalog_spec | n/a | n/a | n/a |
 | A6 | steward | existing Stripe products and prices appear in the plan form lookups | lookups_spec | n/a | n/a | n/a |
 
@@ -41,14 +41,14 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
-| B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | - |
+| B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_checkout_spec, stripe_orders_spec |
 | B2 | buyer | zero-decimal currency (JPY) charges the exact amount | checkout_spec | n/a | - | - |
-| B3 | buyer | tax appears as its own line and the Stripe total equals the order total | checkout_spec | n/a | - | - |
-| B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | - | - |
-| B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | - | - |
+| B3 | buyer | tax appears as its own line and the Stripe total equals the order total | checkout_spec | n/a | tax_total_spec | stripe_orders_spec |
+| B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | payment_outcomes_spec | - |
+| B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | payment_outcomes_spec | - |
 | B6 | buyer | back from Stripe before the webhook shows processing, then paid | - | n/a | hosted_checkout_spec | - |
-| B7 | buyer | a card that needs 3-D Secure completes after the challenge, and fails cleanly when the challenge is failed | events_spec | n/a | - | - |
-| B8 | buyer | a delayed payment settles only when Stripe says it succeeded | events_spec, webhook_delivery_spec | n/a | n/a | n/a |
+| B7 | buyer | a card that needs 3-D Secure completes after the challenge, and fails cleanly when the challenge is failed | events_spec | n/a | payment_outcomes_spec | - |
+| B8 | buyer | a delayed payment settles only when Stripe says it succeeded | events_spec, webhook_delivery_spec | n/a | - (card-only today; needs a delayed method on the account) | n/a |
 | B9 | buyer | an expired session is released and cannot be paid | checkout_spec | n/a | - | - |
 | B10 | buyer | the order page never shows Stripe error text | errors_spec | n/a | n/a | n/a |
 
@@ -57,8 +57,8 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
 | C1 | buyer | subscribe monthly and the first invoice settles the order | events_spec | n/a | - | - |
-| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | events_spec | n/a | - | - |
-| C3 | buyer | a failed renewal alerts and starts the grace period | events_spec | n/a | - | - |
+| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | renewal_events_spec | n/a | test_clock_renewal_spec | - |
+| C3 | buyer | a failed renewal alerts and starts the grace period | renewal_events_spec | n/a | test_clock_renewal_spec | - |
 | C4 | buyer | a second live subscription to the same plan is refused | checkout_spec | n/a | n/a | n/a |
 
 ## D. Refunds, disputes, portal, receipts
@@ -66,10 +66,10 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
 | D1 | steward | a full refund reaches Stripe once per key and settles from the webhook | refunds_spec | n/a | - | - |
-| D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | - |
+| D2 | steward | a partial refund is exact and the remainder can be refunded later | refunds_spec | n/a | - | stripe_orders_spec |
 | D3 | steward | refunding more than is left is refused with a safe message | refunds_spec | n/a | - | n/a |
 | D4 | steward | a failed refund is recorded as failed | events_spec | n/a | n/a | n/a |
-| D5 | finance | a dispute on a real payment is flagged on its order and alerts once | events_spec | n/a | - | - |
+| D5 | finance | a dispute on a real payment alerts the steward once and leaves the order paid (core has no dispute flag) | events_spec | n/a | payment_outcomes_spec | - |
 | D6 | finance | a closed dispute updates the flag | events_spec | n/a | n/a | n/a |
 | D7 | buyer | manage the card in Stripe's billing portal | portal_spec | C core UI | n/a | n/a |
 | D8 | buyer | open Stripe's hosted receipt for a paid order | portal_spec | C core UI | - | n/a |
@@ -90,5 +90,5 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
-| F1 | buyer | the checkout method step and order page with Stripe are axe clean and fit 320px | n/a | stripe_method_choice_spec | n/a | - |
+| F1 | buyer | the checkout method step and order page with Stripe are axe clean and fit 320px | n/a | stripe_method_choice_spec | n/a | stripe_checkout_spec |
 | F2 | buyer | text the gem adds exists in en, es, fr and uk | - | n/a | n/a | n/a |

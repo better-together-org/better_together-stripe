@@ -4,13 +4,17 @@
 # so the adapter is tested against the SDK's own types without a network.
 class FakeStripeClient
   Resource = Struct.new(:calls, :builder, :listing) do
-    def create(params, opts = {}) = record(:create, params, opts) { builder.call(params.merge(id: next_id)) }
-    def update(id, params, opts = {}) = record(:update, params, opts, id) { builder.call(params.merge(id:)) }
+    def create(params, opts = {}) = record(:create, params, opts) { remember(params.merge(id: next_id)) }
+    def update(id, params, opts = {}) = record(:update, params, opts, id) { remember(known(id).merge(params).merge(id:)) }
     def expire(id, params, opts = {}) = record(:expire, params, opts, id) { builder.call(id:, status: 'expired') }
-    def retrieve(id, *) = record(:retrieve, {}, {}, id) { builder.call(id:) }
+    def retrieve(id, *) = record(:retrieve, {}, {}, id) { known(id).empty? ? builder.call(id:) : remember(known(id)) }
     def list(params = {}, *) = record(:list, params, {}) { ::Stripe::ListObject.construct_from(data: listing.call(params)) }
 
     private
+
+    # Stripe returns the whole object on every call, so what was created is what an update or a later read returns.
+    def remember(attrs) = builder.call(attrs).tap { (@made ||= {})[attrs[:id]] = attrs }
+    def known(id) = (@made ||= {})[id] || {}
 
     def next_id = "#{builder.call({}).class.name.demodulize.downcase}_#{calls.count { |c| c[:verb] == :create } + 1}"
 
@@ -25,9 +29,11 @@ class FakeStripeClient
 
   Checkout = Struct.new(:sessions)
 
-  attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes, :billing_portal, :charges
+  attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes, :billing_portal, :charges, :subscriptions
 
-  def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {}, refund: {}, dispute: {}, charge: {})
+  def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {}, refund: {}, dispute: {}, charge: {},
+                 subscription: {})
+    @subscription = subscription
     @charge = charge
     @refund = refund
     @dispute = dispute
@@ -56,6 +62,7 @@ class FakeStripeClient
     @charges = Resource.new([], method(:build_charge), ->(_) { [] })
     @billing_portal = Portal.new(Resource.new([], method(:build_portal_session), ->(_) { [] }))
     @refunds = Resource.new([], method(:build_refund), ->(_) { [] })
+    @subscriptions = Resource.new([], method(:build_subscription), ->(_) { [] })
     @disputes = Resource.new([], method(:build_dispute), ->(_) { [] })
   end
 
@@ -98,6 +105,13 @@ class FakeStripeClient
     base = { object: 'checkout.session', status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.test/c/pay',
              expires_at: 1.hour.from_now.to_i }
     ::Stripe::Checkout::Session.construct_from(base.merge(@session).merge(attrs))
+  end
+
+  def build_subscription(attrs)
+    base = { object: 'subscription', status: 'active', customer: 'cus_1', created: 1_700_000_000, metadata: {},
+             items: { object: 'list', has_more: false, data: [{ price: { id: 'price_1' }, quantity: 1, current_period_start: 1_700_000_000,
+                                                                current_period_end: 1_702_592_000 }] } }
+    ::Stripe::Subscription.construct_from(base.merge(@subscription).merge(attrs))
   end
 
   def build_price(attrs)

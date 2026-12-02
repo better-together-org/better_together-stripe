@@ -1,0 +1,16 @@
+sequenceDiagram
+  autonumber
+  actor Steward
+  participant CE as Community Engine (core)
+  participant Gem as better_together-stripe
+  participant Stripe
+  Steward->>CE: Refund part or all of a sale
+  CE->>CE: Record Refund pending (key saved before any money moves)
+  CE->>Gem: refund(payment, amount, key)
+  Gem->>Stripe: Refund (idempotency key)
+  Stripe-->>Gem: refund id and status
+  Gem-->>CE: processor reference
+  Stripe->>CE: refund event (signed webhook)
+  CE->>CE: Refunds::Resolve to succeeded or failed
+  CE-->>Steward: Sale shows Partly refunded or Refunded
+  Note over Steward,Stripe: Asking for more than is left is refused with a safe message

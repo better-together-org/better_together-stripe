@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  actor Buyer
+  participant CE as Community Engine (core)
+  participant Gem as better_together-stripe
+  participant Stripe
+  Buyer->>CE: Place order, choose Stripe, accept agreements
+  CE->>CE: Order awaiting_payment, Payment pending
+  Buyer->>CE: Pay now
+  CE->>Gem: create_checkout_session(order, payment, key)
+  Gem->>Stripe: Checkout Session (idempotency key, tax as its own line)
+  Stripe-->>Gem: session id and hosted url
+  Gem-->>CE: session reference (stored on the payment)
+  CE-->>Buyer: Redirect to Stripe
+  Buyer->>Stripe: Enter card on Stripe's page
+  Stripe-->>Buyer: Redirect back with session id
+  Buyer->>CE: Return (CE trusts only the stored reference)
+  CE-->>Buyer: Order shows processing, then paid
+  Stripe->>CE: Signed webhook (see the webhook flow)

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# This is a terminal script, not a spec, so writing to stdout is the point.
+# rubocop:disable RSpec/Output
+
 # B6 walk against a real Stripe TEST account, through core's own services and the Stripe adapter.
 # Run from spec/dummy:  bin/rails runner script/stripe_walk.rb
 # It refuses a live key, and it only ever creates test-mode objects.
@@ -12,9 +15,13 @@ adapter = BetterTogether::Billing.processor_adapter(:stripe)
 context = BetterTogether::Billing::Configuration.context_for(platform, :stripe)
 raise 'no Stripe context for the host platform' unless context
 
-def step(_title)
-  yield
-rescue StandardError
+# Prints one line per step, and the error class and message when it fails, so the walk reads as a checklist.
+def step(title)
+  result = yield
+  puts "PASS #{title}: #{result.to_s[0, 200]}"
+  result
+rescue StandardError => e
+  puts "FAIL #{title}: #{e.class}: #{e.message.to_s[0, 300]}"
   nil
 end
 
@@ -117,3 +124,5 @@ if (cad = sessions.find { |currency, *| currency == 'CAD' })
 end
 
 sleep 8 # let the Stripe CLI deliver, and the app's own worker is not running here, so show what is waiting
+
+# rubocop:enable RSpec/Output

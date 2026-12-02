@@ -7,6 +7,10 @@
 ENV['BT_BILLING_ENABLED'] ||= 'true'
 ENV['BT_BILLING_DEFAULT_CURRENCY'] ||= 'USD'
 
+# Stripe sends the buyer back to the platform's own address (www.example.com in the dummy app). A live run lets Chrome
+# resolve that name to the local test server, so the return lands where the buyer's session cookie is valid.
+ENV['CAPYBARA_HOST_SUFFIXES'] ||= 'test,localhost,example.com' if ENV['STRIPE_LIVE'] == '1'
+
 better_together_path = Gem.loaded_specs.fetch('better_together').full_gem_path
 
 $LOAD_PATH.unshift(File.expand_path('spec', better_together_path))
