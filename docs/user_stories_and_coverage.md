@@ -57,8 +57,8 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | ID | Role | Story | Request | Browser | Live | Shots |
 |---|---|---|---|---|---|---|
 | C1 | buyer | subscribe monthly and the first invoice settles the order | events_spec | n/a | - | - |
-| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | - (gap: no invoice handler yet) | n/a | - | - |
-| C3 | buyer | a failed renewal alerts and starts the grace period | - (gap: no invoice handler yet) | n/a | - | - |
+| C2 | buyer | a renewal is invoiced on schedule (Stripe test clock) and renews the order | renewal_events_spec | n/a | - | - |
+| C3 | buyer | a failed renewal alerts and starts the grace period | renewal_events_spec | n/a | - | - |
 | C4 | buyer | a second live subscription to the same plan is refused | checkout_spec | n/a | n/a | n/a |
 
 ## D. Refunds, disputes, portal, receipts

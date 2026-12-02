@@ -17,7 +17,9 @@ module BetterTogether
           'refund.updated' => :refund_changed,
           'refund.failed' => :refund_changed,
           'charge.dispute.created' => :dispute_opened,
-          'charge.dispute.closed' => :dispute_closed
+          'charge.dispute.closed' => :dispute_closed,
+          'invoice.paid' => :invoice_paid,
+          'invoice.payment_failed' => :invoice_failed
         }.freeze
         TYPES = HANDLERS.keys.map { |type| "stripe.#{type}" }.freeze
         # Pay mirrors the charge from its own webhook; give it a few tries before linking without it.
@@ -136,6 +138,46 @@ module BetterTogether
           payment = payment_for_charge(dispute.charge) or return ignored('the dispute is not for a payment of ours')
 
           done(dispute.status == 'won' ? :processed : :alerted, :dispute_resolved, payment, "the dispute was #{dispute.status}")
+        end
+
+        # Stripe renews a subscription by itself, so its state stays Pay's (see Subscriptions::Adopt): a paid renewal invoice means
+        # the subscription has moved to its next period, and a failed one that it is past due. Either way Pay's row is brought up to
+        # date from what Stripe says now; core recomputes access when that row changes.
+        # The first invoice is settled through its Checkout session.
+        def invoice_paid
+          renewed(:processed, :subscription_renewing)
+        end
+
+        def invoice_failed
+          renewed(:alerted, :subscription_past_due)
+        end
+
+        def renewed(status, kind)
+          return ignored('the first invoice is settled through its Checkout session') if object['billing_reason'] == 'subscription_create'
+
+          id = invoice_subscription_id or return ignored('the invoice is not for a subscription')
+          pay_subscription = pay_subscription_for(id) or return waiting_for_subscription
+
+          sync_subscription(pay_subscription)
+          order = Order.find_by(pay_subscription_id: pay_subscription.id)
+          EventResult.new(status:, outcome_kind: kind, subject: order, billable_owner: order&.buyer)
+        end
+
+        # Stripe puts the subscription on the invoice directly, or under `parent` in newer API versions.
+        def invoice_subscription_id
+          (object['subscription'] || object.dig('parent', 'subscription_details', 'subscription')).presence
+        end
+
+        # Fetched with this platform's own client, so Pay never reaches for a global key.
+        def sync_subscription(pay_subscription)
+          stripe = @client.v1.subscriptions.retrieve(pay_subscription.processor_id)
+          ::Pay::Stripe::Subscription.sync(pay_subscription.processor_id, object: stripe)
+        end
+
+        def waiting_for_subscription
+          return waiting('pay_subscription_missing') if event.attempt_count.to_i < PAY_SYNC_ATTEMPTS
+
+          ignored('the subscription is not one of ours')
         end
 
         def payment_for_charge(charge)
