@@ -1,0 +1,83 @@
+{
+  "name": "stripe_plan_synced",
+  "device": "mobile",
+  "url": "/en/billing/plans/6f1e8421-4a39-48e8-bb5d-645ce4ec8edf",
+  "title": "Stripe supporter | Billing Plans | Test Host Community",
+  "locale": "en",
+  "role": "platform_manager",
+  "feature_set": "stripe",
+  "flow": "stripe_plan_synced",
+  "source_spec": "./spec/docs_screenshots/better_together/stripe_plans_spec.rb",
+  "callouts": [
+    {
+      "selector": "#sync_status_billing_plan_6f1e8421-4a39-48e8-bb5d-645ce4ec8edf",
+      "title": "Sync state",
+      "bullets": [
+        "Shows synced, pending or failed with a plain reason."
+      ],
+      "target": {
+        "x": 17.0,
+        "y": 616.0,
+        "width": 451.0,
+        "height": 24.0,
+        "right": 468.0,
+        "bottom": 640.0,
+        "center_x": 242.5,
+        "center_y": 628.0
+      },
+      "avoid": {
+        "x": 17.0,
+        "y": 616.0,
+        "width": 451.0,
+        "height": 24.0,
+        "right": 468.0,
+        "bottom": 640.0,
+        "center_x": 242.5,
+        "center_y": 628.0
+      },
+      "placement": {
+        "side": "below",
+        "x": 107.5,
+        "y": 660.0,
+        "width": 270.0,
+        "height": 158,
+        "score": 617.0
+      }
+    },
+    {
+      "selector": "#processor_price_id_billing_plan_6f1e8421-4a39-48e8-bb5d-645ce4ec8edf",
+      "title": "Stripe price",
+      "bullets": [
+        "The price Stripe will charge; an amount change makes a new one."
+      ],
+      "target": {
+        "x": 17.0,
+        "y": 560.0,
+        "width": 451.0,
+        "height": 24.0,
+        "right": 468.0,
+        "bottom": 584.0,
+        "center_x": 242.5,
+        "center_y": 572.0
+      },
+      "avoid": {
+        "x": 17.0,
+        "y": 560.0,
+        "width": 451.0,
+        "height": 24.0,
+        "right": 468.0,
+        "bottom": 584.0,
+        "center_x": 242.5,
+        "center_y": 572.0
+      },
+      "placement": {
+        "side": "above",
+        "x": 107.5,
+        "y": 356.0,
+        "width": 270.0,
+        "height": 184,
+        "score": 560.0
+      }
+    }
+  ]
+}

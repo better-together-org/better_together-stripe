@@ -1,0 +1,13 @@
+---
+title: 'Sale: partly refunded'
+audience:
+- platform_manager
+journey_step: As a steward, I refunded part of a sale and can see what is left.
+callouts:
+- :id: refunds
+  :title: Refunds
+  :description: Each refund shows its amount and status.
+accessibility_notes: Every callout targets a labelled region; text is translated in
+  en, es, fr and uk.
+slug: stripe_sale_partially_refunded
+device: mobile

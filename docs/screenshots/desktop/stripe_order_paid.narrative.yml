@@ -1,0 +1,13 @@
+---
+title: 'Order: paid'
+audience:
+- buyer
+journey_step: As a buyer, I come back to a paid order.
+callouts:
+- :id: paid
+  :title: Paid
+  :description: Shown once Stripe confirms the money arrived.
+accessibility_notes: Every callout targets a labelled region; text is translated in
+  en, es, fr and uk.
+slug: stripe_order_paid
+device: desktop

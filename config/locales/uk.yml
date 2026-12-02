@@ -1,5 +1,8 @@
 uk:
   better_together:
     billing:
+      plans:
+        payment_method_names:
+          stripe: Кредитна картка
       stripe:
         tax_line: Податок

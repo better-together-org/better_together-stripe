@@ -1,0 +1,48 @@
+{
+  "name": "stripe_checkout_method",
+  "device": "mobile",
+  "url": "/en/billing/checkout/new?utf8=%E2%9C%93&price_id=0f718dc1-9458-4270-b614-948596c2f435&quantity=1&billing_address_id=new&billing_address%5Bline1%5D=1+Water+St&billing_address%5Bpostal_code%5D=A1C+1A1&billing_address%5Bcountry_id%5D=607f76e5-f7ff-4ca7-950e-8b351d9df3a0&billing_address%5Bcountry_name%5D=Canada&billing_address%5Bstate_id%5D=f0337474-fdc0-49bb-ac69-74ece2188cfd&billing_address%5Bstate_province_name%5D=Newfoundland+and+Labrador&billing_address%5Bsettlement_id%5D=&billing_address%5Bcity_name%5D=",
+  "title": "Get Stripe supporter | Test Host Community",
+  "locale": "en",
+  "role": "buyer",
+  "feature_set": "stripe",
+  "flow": "stripe_checkout_method",
+  "source_spec": "./spec/docs_screenshots/better_together/stripe_checkout_spec.rb",
+  "callouts": [
+    {
+      "selector": "#billing-checkout-methods",
+      "title": "Pay by card",
+      "bullets": [
+        "Stripe is listed once switched on."
+      ],
+      "target": {
+        "x": 12.0,
+        "y": 200.390625,
+        "width": 461.0,
+        "height": 857.1875,
+        "right": 473.0,
+        "bottom": 1057.578125,
+        "center_x": 242.5,
+        "center_y": 628.984375
+      },
+      "avoid": {
+        "x": 12.0,
+        "y": 200.390625,
+        "width": 461.0,
+        "height": 857.1875,
+        "right": 473.0,
+        "bottom": 1057.578125,
+        "center_x": 242.5,
+        "center_y": 628.984375
+      },
+      "placement": {
+        "side": "above",
+        "x": 107.5,
+        "y": 48.39,
+        "width": 270.0,
+        "height": 132,
+        "score": 200.390625
+      }
+    }
+  ]
+}

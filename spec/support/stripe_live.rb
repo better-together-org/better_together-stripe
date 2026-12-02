@@ -51,9 +51,9 @@ module StripeLiveHelpers
             dispute: '4000000000000259', insufficient: '4000000000009995' }.freeze
 
   # Fills Stripe's hosted Checkout page with a test card and pays. The form lives in a Stripe frame; every wait is on the page.
-  def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer')
+  def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer', shot: true)
     expect(page).to have_current_path(/checkout\.stripe\.com/, url: true, wait: 60), -> { "at #{page.current_url}" }
-    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) }
+    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) } if email
     in_any_frame do
       find('[data-testid=payment-accordion-wrapper]', wait: 1)
       page.execute_script("Array.from(document.querySelectorAll('*')).find(e => e.children.length === 0 && e.textContent.trim() === 'Card').click()")
@@ -65,8 +65,16 @@ module StripeLiveHelpers
       find('#payment-nameInput').set(name)
       find('#payment-countryInput').select('Canada') if page.has_css?('#payment-countryInput', wait: 1)
       find('#payment-postalCodeInput', wait: 1).set('A1A 1A1') if page.has_css?('#payment-postalCodeInput', wait: 1)
+      live_shot('hosted_checkout_card') if shot
       find('[data-testid=payment-form-submit-button]').click
     end
+  end
+
+  # A real screenshot of a page we do not own (Stripe's), kept beside the annotated ones. Test data only: a TEST account and a test card.
+  def live_shot(name)
+    directory = File.expand_path('../../docs/screenshots/desktop', __dir__)
+    FileUtils.mkdir_p(directory)
+    page.save_screenshot(File.join(directory, "stripe_live_#{name}.png")) # rubocop:disable Lint/Debugger -- documentation capture, not debugging
   end
 
   # Runs the block inside the first Stripe frame where it succeeds: hosted Checkout puts its form in a frame.
@@ -86,7 +94,7 @@ module StripeLiveHelpers
 
   # The 3-D Secure test challenge is a Stripe frame with a "Complete" (or "Fail") button.
   def complete_three_d_secure(outcome: :complete)
-    frame = find('iframe[name^=__privateStripeFrame], iframe[src*=3ds]', match: :first, wait: 60)
+    frame = find("iframe[src*='three-ds-2-challenge']", match: :first, wait: 60)
     page.within_frame(frame) do
       page.within_frame(find('iframe', match: :first, wait: 30)) do
         click_button(outcome == :complete ? 'Complete' : 'Fail', wait: 30)
@@ -97,6 +105,54 @@ module StripeLiveHelpers
   def replay_stripe_events(since:, url: nil, types: nil)
     target = url || "#{Capybara.current_session.server.base_url}/pay/webhooks/stripe"
     StripeLive.events_since(since, types:).map { |event| [event.type, StripeLive.deliver(event, url: target, host: URI(target).authority)] }
+  end
+end
+
+# The setup every live journey shares: core's journey conventions, a plan synced to the Stripe TEST account, and browsing on the
+# platform's own host so the buyer's session survives Stripe's return redirect.
+RSpec.shared_context 'with a live stripe buyer' do
+  include BetterTogether::CapybaraFeatureHelpers
+  include ActiveJob::TestHelper
+
+  include_context 'with stripe as a payment method'
+
+  let!(:stripe_plan) { create_stripe_plan(name: "Stripe supporter #{SecureRandom.hex(3)}", amount_cents: 1000, sync: true) }
+  let(:started_at) { Time.zone.now - 5 }
+
+  before { Current.platform = host_platform }
+
+  after { Current.platform = nil }
+
+  around do |example|
+    Capybara.app_host = 'http://www.example.com'
+    example.run
+  ensure
+    Capybara.app_host = nil
+  end
+
+  # Signs in, places the order and presses Pay, which sends the browser to Stripe. Returns the order.
+  def go_to_stripe(stripe_customer: nil, **address)
+    skip 'Stripe plan did not sync' unless stripe_plan.processor_price_id.to_s.start_with?('price_')
+    capybara_login_as_user
+    adopt_stripe_customer(stripe_customer) if stripe_customer
+    order = place_checkout('stripe', target: stripe_plan, **address)
+    # Core's Pay form lets Turbo follow the redirect, which a cross-origin address refuses; until core sets data-turbo=false, do it here.
+    page.execute_script("document.querySelectorAll('form[action$=\"/pay\"]').forEach(f => f.setAttribute('data-turbo', 'false'))")
+    click_button I18n.t('better_together.billing.orders.pay_button')
+    order
+  end
+
+  # Makes a Stripe customer the signed-in buyer's, so what Stripe does for it (such as a test clock's renewals) reaches them.
+  def adopt_stripe_customer(stripe_customer)
+    person = BetterTogether::User.find_by!(email: 'user@example.test').person
+    person.add_payment_processor(:stripe, platform: host_platform).update!(processor_id: stripe_customer)
+  end
+
+  # Replays what Stripe produced so far, signed, and lets the job chain finish. Returns [type, http status] pairs.
+  def deliver_stripe_events(types: nil)
+    results = []
+    perform_enqueued_jobs { results = replay_stripe_events(since: started_at, types:) }
+    results.each { |type, status| expect(status).to eq(200), "#{type} answered #{status}" }
   end
 end
 

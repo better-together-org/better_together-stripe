@@ -1,0 +1,16 @@
+---
+title: 'Plan: synced to Stripe'
+audience:
+- platform_manager
+journey_step: As a steward, I see my plan has been created on Stripe.
+callouts:
+- :id: status
+  :title: Sync state
+  :description: Shows synced, pending or failed with a plain reason.
+- :id: ids
+  :title: Stripe price
+  :description: The price Stripe will charge; an amount change makes a new one.
+accessibility_notes: Every callout targets a labelled region; text is translated in
+  en, es, fr and uk.
+slug: stripe_plan_synced
+device: mobile

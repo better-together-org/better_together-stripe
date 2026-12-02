@@ -1,0 +1,83 @@
+{
+  "name": "stripe_order_awaiting_payment",
+  "device": "desktop",
+  "url": "/en/billing/orders/0d87ec3c-5414-4319-8ee4-f170e34e1a67",
+  "title": "Order BT-JXCXKXMR | Test Host Community",
+  "locale": "en",
+  "role": "buyer",
+  "feature_set": "stripe",
+  "flow": "stripe_order_awaiting_payment",
+  "source_spec": "./spec/docs_screenshots/better_together/stripe_orders_spec.rb",
+  "callouts": [
+    {
+      "selector": "#billing-order-pay-card",
+      "title": "Pay now",
+      "bullets": [
+        "Goes to Stripe; no card data touches this site."
+      ],
+      "target": {
+        "x": 64.5,
+        "y": 728.0,
+        "width": 1296.0,
+        "height": 82.0,
+        "right": 1360.5,
+        "bottom": 810.0,
+        "center_x": 712.5,
+        "center_y": 769.0
+      },
+      "avoid": {
+        "x": 64.5,
+        "y": 728.0,
+        "width": 1296.0,
+        "height": 82.0,
+        "right": 1360.5,
+        "bottom": 810.0,
+        "center_x": 712.5,
+        "center_y": 769.0
+      },
+      "placement": {
+        "side": "above",
+        "x": 522.5,
+        "y": 576.0,
+        "width": 380,
+        "height": 132,
+        "score": 728.0
+      }
+    },
+    {
+      "selector": "#balance_billing_order_0d87ec3c-5414-4319-8ee4-f170e34e1a67",
+      "title": "Balance",
+      "bullets": [
+        "What is still to pay."
+      ],
+      "target": {
+        "x": 498.15625,
+        "y": 16.0,
+        "width": 857.328125,
+        "height": 24.0,
+        "right": 1355.484375,
+        "bottom": 40.0,
+        "center_x": 926.8203125,
+        "center_y": 28.0
+      },
+      "avoid": {
+        "x": 498.15625,
+        "y": 16.0,
+        "width": 857.328125,
+        "height": 24.0,
+        "right": 1355.484375,
+        "bottom": 40.0,
+        "center_x": 926.8203125,
+        "center_y": 28.0
+      },
+      "placement": {
+        "side": "below",
+        "x": 736.82,
+        "y": 60.0,
+        "width": 380,
+        "height": 106,
+        "score": 1417.0
+      }
+    }
+  ]
+}

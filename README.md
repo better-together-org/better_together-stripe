@@ -72,3 +72,5 @@ The stack mirrors Community Engine's: `docker-compose.yml` (PostGIS, Redis, the 
 
 Two defects the browser found and this gem works around: core's Pay form lets Turbo follow a cross-origin redirect (needs `data-turbo=false`
 in core), and core's CSP `form-action 'self'` blocked the redirect to Stripe (the railtie now adds the two hosted origins).
+
+Flow diagrams and annotated screenshots of every screen this gem touches: [docs/stripe_flows.md](docs/stripe_flows.md). Regenerate with `bin/docs_screenshots` then `bin/stripe_docs`.

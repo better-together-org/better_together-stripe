@@ -1,0 +1,787 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FORCE=${FORCE:-0}
+SEED_HASHES=0
+SPECIFIED_FILES=()
+# Bump when the rendering logic changes in a way that should re-render every diagram.
+RENDER_HASH_VERSION=1
+# One small file per source diagram, so two branches changing different diagrams never conflict on a shared manifest.
+HASH_DIR="docs/diagrams/exports/.hashes"
+
+usage() {
+  cat <<USAGE
+Usage: $(basename "$0") [--force] [file1.mmd] [file2.mmd] ...
+
+Renders Mermaid diagrams from docs/diagrams/source/*.mmd to PNG and SVG formats 
+in docs/diagrams/exports/{png,svg}/ with automatic complexity detection.
+Complex diagrams with many nodes, subgraphs, or connections are rendered at higher resolution.
+
+Input:  docs/diagrams/source/*.mmd (or specified files)
+Output: docs/diagrams/exports/png/*.png
+        docs/diagrams/exports/svg/*.svg
+
+Options:
+  --force        Re-render all diagrams even if their recorded source hash matches (or set FORCE=1)
+  --seed-hashes  Record the current source hashes for existing exports without rendering
+                 (use once to adopt hash tracking, or after verifying exports are current)
+  -h, --help  Show this help
+
+A diagram is skipped when its source content and render settings hash to the value recorded
+in docs/diagrams/exports/.hashes/<source>.hash and its export exists. File timestamps are not used,
+so a fresh checkout or a touched file never triggers a re-render. Commit the hash files.
+
+Arguments:
+  file1.mmd   Specific diagram files to render (relative to docs/diagrams/source/)
+  file2.mmd   Can specify multiple files, or omit to render all *.mmd files
+
+Environment Variables:
+  WIDTH                       Standard diagram width (default: 3200)
+  HEIGHT                      Standard diagram height (default: 2400)
+  HIGH_RES_WIDTH              High resolution width for complex diagrams (default: 4800)
+  HIGH_RES_HEIGHT             High resolution height for complex diagrams (default: 3600)
+  ORIENTATION_MODE            Default orientation policy: auto, portrait, or landscape (default: auto)
+  MIN_SHORT_SIDE_PX           Minimum required rendered PNG short side in pixels (default: 1500)
+  MAX_RESIZE_ATTEMPTS         Maximum rerender attempts to satisfy MIN_SHORT_SIDE_PX for PNG output (default: 4)
+  OUTPUT_FORMATS              Space-separated output formats (default: "png svg")
+  DEBUG                       Show complexity detection details (set to 1)
+  FORCE                       Force re-render all (set to 1)
+  MERMAID_PUPPETEER_CONFIG    Puppeteer config JSON passed to mmdc via -p (auto --no-sandbox when root)
+  
+Complexity Detection Thresholds:
+  COMPLEXITY_LINE_THRESHOLD   Lines of code threshold (default: 80)
+  COMPLEXITY_NODE_THRESHOLD   Number of nodes threshold (default: 25)
+  COMPLEXITY_SUBGRAPH_THRESHOLD Number of subgraphs threshold (default: 5)
+
+Examples:
+  # Render all diagrams with debug output
+  DEBUG=1 $(basename "$0")
+  
+  # Render specific diagrams
+  $(basename "$0") user_management_flow.mmd community_social_system_flow.mmd
+  
+  # Force render specific diagram
+  $(basename "$0") --force security_protection_flow.mmd
+  
+  # Generate only PNG files for all diagrams
+  OUTPUT_FORMATS="png" $(basename "$0") --force
+  
+  # Generate only SVG files for specific diagram
+  OUTPUT_FORMATS="svg" $(basename "$0") --force events_system.mmd
+  
+  # Use custom high resolution
+  HIGH_RES_WIDTH=6400 HIGH_RES_HEIGHT=4800 $(basename "$0") --force
+  
+  # Adjust complexity thresholds
+  COMPLEXITY_LINE_THRESHOLD=50 $(basename "$0")
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force)
+      FORCE=1
+      ;;
+    --seed-hashes)
+      SEED_HASHES=1
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *.mmd)
+      # Add file to list of specified files
+      SPECIFIED_FILES+=("$1")
+      ;;
+    *)
+      # Check if it's a file without .mmd extension
+      if [ -f "docs/diagrams/source/$1.mmd" ]; then
+        SPECIFIED_FILES+=("$1.mmd")
+      elif [ -f "docs/diagrams/source/$1" ]; then
+        SPECIFIED_FILES+=("$1")
+      else
+        echo "Error: File not found: $1" >&2
+        echo "Looking for: docs/diagrams/source/$1 or docs/diagrams/source/$1.mmd" >&2
+        exit 2
+      fi
+      ;;
+  esac
+  shift
+done
+
+WIDTH=${WIDTH:-3200}
+HEIGHT=${HEIGHT:-2400}
+OUTPUT_FORMATS=${OUTPUT_FORMATS:-"png svg"}
+ORIENTATION_MODE=${ORIENTATION_MODE:-auto}
+MIN_SHORT_SIDE_PX=${MIN_SHORT_SIDE_PX:-1500}
+MAX_RESIZE_ATTEMPTS=${MAX_RESIZE_ATTEMPTS:-4}
+
+# High-resolution settings for complex diagrams
+HIGH_RES_WIDTH=${HIGH_RES_WIDTH:-4800}
+HIGH_RES_HEIGHT=${HIGH_RES_HEIGHT:-3600}
+
+# Thresholds for detecting complex diagrams
+COMPLEXITY_LINE_THRESHOLD=${COMPLEXITY_LINE_THRESHOLD:-80}
+COMPLEXITY_NODE_THRESHOLD=${COMPLEXITY_NODE_THRESHOLD:-25}
+COMPLEXITY_SUBGRAPH_THRESHOLD=${COMPLEXITY_SUBGRAPH_THRESHOLD:-5}
+
+if command -v mmdc >/dev/null 2>&1; then
+  RENDERER=(mmdc)
+elif command -v npx >/dev/null 2>&1; then
+  # Pinned to 11.x: mermaid-cli 12 dropped the -w/-H size flags this script relies on.
+  RENDERER=(npx -y @mermaid-js/mermaid-cli@11)
+else
+  echo "Error: Neither mermaid-cli (mmdc) nor npx is available in PATH." >&2
+  echo "Install mermaid-cli or run: npx -y @mermaid-js/mermaid-cli@11 ..." >&2
+  exit 1
+fi
+
+# Chromium refuses to start as root without --no-sandbox (containers, cloud agent
+# sessions), so hand mermaid-cli a puppeteer config that disables the sandbox there.
+if [[ "$(id -u)" -eq 0 && -z "${MERMAID_PUPPETEER_CONFIG:-}" ]]; then
+  MERMAID_PUPPETEER_CONFIG="$(mktemp)"
+  echo '{"args":["--no-sandbox"]}' > "$MERMAID_PUPPETEER_CONFIG"
+fi
+if [[ -n "${MERMAID_PUPPETEER_CONFIG:-}" ]]; then
+  RENDERER+=(-p "$MERMAID_PUPPETEER_CONFIG")
+fi
+
+normalize_mermaid_file() {
+  local input_file="$1"
+  local output_file="$2"
+  python3 - "$input_file" "$output_file" <<'PY'
+from pathlib import Path
+import sys
+
+input_path = Path(sys.argv[1])
+output_path = Path(sys.argv[2])
+output_path.write_text(input_path.read_text(encoding="utf-8").replace("\\n", "\n"), encoding="utf-8")
+PY
+}
+
+output_dimensions() {
+  local file="$1"
+  python3 - "$file" <<'PY'
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+
+path = sys.argv[1]
+
+def emit(width, height):
+    if width is None or height is None:
+        raise SystemExit(1)
+    print(f"{int(round(width))} {int(round(height))}")
+
+if path.endswith(".png"):
+    with open(path, "rb") as fh:
+        signature = fh.read(8)
+        if signature != b"\x89PNG\r\n\x1a\n":
+            raise SystemExit(1)
+        fh.read(4)
+        chunk_type = fh.read(4)
+        if chunk_type != b"IHDR":
+            raise SystemExit(1)
+        width, height = struct.unpack(">II", fh.read(8))
+        emit(width, height)
+elif path.endswith(".svg"):
+    root = ET.parse(path).getroot()
+
+    def parse_size(value):
+        if not value:
+            return None
+        match = re.match(r"([0-9]+(?:\.[0-9]+)?)", value)
+        return float(match.group(1)) if match else None
+
+    width = parse_size(root.attrib.get("width"))
+    height = parse_size(root.attrib.get("height"))
+
+    if (width is None or height is None) and root.attrib.get("viewBox"):
+        parts = re.split(r"[\s,]+", root.attrib["viewBox"].strip())
+        if len(parts) == 4:
+            width = width or float(parts[2])
+            height = height or float(parts[3])
+
+    emit(width, height)
+else:
+    raise SystemExit(1)
+PY
+}
+
+diagram_orientation_override() {
+  local file="$1"
+  python3 - "$file" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+text = Path(sys.argv[1]).read_text()
+match = re.search(r'^\s*%%\s*render\.orientation\s*:\s*(auto|portrait|landscape)\s*$', text, re.MULTILINE | re.IGNORECASE)
+print(match.group(1).lower() if match else "")
+PY
+}
+
+diagram_direction_hint() {
+  local file="$1"
+  python3 - "$file" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+text = Path(sys.argv[1]).read_text()
+patterns = [
+    r'\bflowchart\s+(TB|BT|LR|RL)\b',
+    r'^\s*direction\s+(TB|BT|LR|RL)\s*$',
+]
+for pattern in patterns:
+    match = re.search(pattern, text, re.MULTILINE)
+    if match:
+        print(match.group(1))
+        raise SystemExit(0)
+print("")
+PY
+}
+
+orientation_dimensions() {
+  local base_width="$1"
+  local base_height="$2"
+  local orientation="$3"
+  local long_side short_side
+
+  if [ "$base_width" -ge "$base_height" ]; then
+    long_side="$base_width"
+    short_side="$base_height"
+  else
+    long_side="$base_height"
+    short_side="$base_width"
+  fi
+
+  if [ "$orientation" = "portrait" ]; then
+    echo "$short_side $long_side"
+  else
+    echo "$long_side $short_side"
+  fi
+}
+
+probe_orientation_dimensions() {
+  local input_file="$1"
+  local render_width="$2"
+  local render_height="$3"
+  local probe_file
+
+  probe_file=$(mktemp --suffix=.png)
+  if ! render_output "png" "$input_file" "$probe_file" "$render_width" "$render_height" 1 >/dev/null 2>&1; then
+    rm -f "$probe_file"
+    return 1
+  fi
+
+  output_dimensions "$probe_file"
+  rm -f "$probe_file"
+}
+
+choose_orientation() {
+  local input_file="$1"
+  local base_width="$2"
+  local base_height="$3"
+  local override direction_hint
+  local landscape_dims portrait_dims
+  local landscape_width landscape_height portrait_width portrait_height
+
+  override="$(diagram_orientation_override "$input_file")"
+  if [ -n "$override" ] && [ "$override" != "auto" ]; then
+    echo "$override"
+    return 0
+  fi
+
+  if [ "$ORIENTATION_MODE" = "portrait" ] || [ "$ORIENTATION_MODE" = "landscape" ]; then
+    echo "$ORIENTATION_MODE"
+    return 0
+  fi
+
+  direction_hint="$(diagram_direction_hint "$input_file")"
+  landscape_dims="$(orientation_dimensions "$base_width" "$base_height" "landscape")"
+  portrait_dims="$(orientation_dimensions "$base_width" "$base_height" "portrait")"
+  read -r landscape_width landscape_height <<< "$landscape_dims"
+  read -r portrait_width portrait_height <<< "$portrait_dims"
+
+  landscape_dims="$(probe_orientation_dimensions "$input_file" "$landscape_width" "$landscape_height" || true)"
+  portrait_dims="$(probe_orientation_dimensions "$input_file" "$portrait_width" "$portrait_height" || true)"
+
+  python3 - "$landscape_dims" "$portrait_dims" "$direction_hint" <<'PY'
+import sys
+
+def parse_dims(raw):
+    parts = raw.split()
+    if len(parts) != 2:
+        return None
+    return tuple(int(part) for part in parts)
+
+landscape = parse_dims(sys.argv[1])
+portrait = parse_dims(sys.argv[2])
+direction = sys.argv[3]
+
+if landscape is None and portrait is None:
+    print("portrait" if direction in {"TB", "BT"} else "landscape")
+    raise SystemExit(0)
+if landscape is None:
+    print("portrait")
+    raise SystemExit(0)
+if portrait is None:
+    print("landscape")
+    raise SystemExit(0)
+
+def ratio(dims):
+    width, height = dims
+    long_side = max(width, height)
+    short_side = max(1, min(width, height))
+    return long_side / short_side
+
+def short_side(dims):
+    return min(dims)
+
+landscape_ratio = ratio(landscape)
+portrait_ratio = ratio(portrait)
+landscape_short = short_side(landscape)
+portrait_short = short_side(portrait)
+
+if portrait_ratio < landscape_ratio * 0.85:
+    print("portrait")
+elif landscape_ratio < portrait_ratio * 0.85:
+    print("landscape")
+elif portrait_short > landscape_short * 1.1:
+    print("portrait")
+elif landscape_short > portrait_short * 1.1:
+    print("landscape")
+elif direction in {"TB", "BT"}:
+    print("portrait")
+elif direction in {"LR", "RL"}:
+    print("landscape")
+else:
+    print("landscape")
+PY
+}
+
+dimensions_meet_min_short_side() {
+  local file="$1"
+  local dims short_side width height
+  if ! dims="$(output_dimensions "$file" 2>/dev/null)"; then
+    return 1
+  fi
+  read -r width height <<< "$dims"
+  if [ "$width" -lt "$height" ]; then
+    short_side="$width"
+  else
+    short_side="$height"
+  fi
+  [ "$short_side" -ge "$MIN_SHORT_SIDE_PX" ]
+}
+
+scaled_render_scale() {
+  local render_scale="$1"
+  local short_side="$2"
+  python3 - "$render_scale" "$short_side" "$MIN_SHORT_SIDE_PX" <<'PY'
+import math
+import sys
+
+render_scale = float(sys.argv[1])
+short_side = max(1, int(sys.argv[2]))
+minimum_short_side = int(sys.argv[3])
+factor = max(1.0, (minimum_short_side / short_side) * 1.05)
+
+print(f"{math.ceil(render_scale * factor)}")
+PY
+}
+
+render_svg_output() {
+  local input_file="$1"
+  local output_file="$2"
+  local render_width="$3"
+  local render_height="$4"
+  local render_scale="$5"
+  local svg_config
+  svg_config=$(mktemp)
+  cat > "$svg_config" << 'EOF'
+{
+  "flowchart": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "sequence": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "gantt": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "journey": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "class": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "state": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "er": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "pie": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "quadrantChart": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "xyChart": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "timeline": {
+    "htmlLabels": false,
+    "useMaxWidth": false
+  },
+  "theme": "default",
+  "fontFamily": "trebuchet ms, verdana, arial, sans-serif"
+}
+EOF
+
+  if ! "${RENDERER[@]}" -i "$input_file" -o "$output_file" -w "$render_width" -H "$render_height" --configFile "$svg_config" --scale "$render_scale"; then
+    echo "WARN: Failed to render $input_file to svg with native text; trying minimal config..." >&2
+    echo '{"theme": "default"}' > "$svg_config"
+    if ! "${RENDERER[@]}" -i "$input_file" -o "$output_file" -w "$render_width" -H "$render_height" --configFile "$svg_config" --scale "$render_scale"; then
+      if ! "${RENDERER[@]}" -i "$input_file" -o "$output_file" -w "$render_width" -H "$render_height" --scale "$render_scale"; then
+        rm -f "$svg_config"
+        return 1
+      fi
+    fi
+  fi
+
+  rm -f "$svg_config"
+}
+
+render_output() {
+  local format="$1"
+  local input_file="$2"
+  local output_file="$3"
+  local render_width="$4"
+  local render_height="$5"
+  local render_scale="$6"
+
+  if [ "$format" = "svg" ]; then
+    render_svg_output "$input_file" "$output_file" "$render_width" "$render_height" "$render_scale"
+  else
+    "${RENDERER[@]}" -i "$input_file" -o "$output_file" -w "$render_width" -H "$render_height" --scale "$render_scale"
+  fi
+}
+
+render_with_min_short_side() {
+  local input_file="$1"
+  local output_file="$2"
+  local format="$3"
+  local render_width="$4"
+  local render_height="$5"
+  local attempt=0
+  local dims width height short_side
+  local render_scale=1
+
+  if [ "$format" = "svg" ]; then
+    render_output "$format" "$input_file" "$output_file" "$render_width" "$render_height" "$render_scale"
+    return $?
+  fi
+
+  while [ "$attempt" -lt "$MAX_RESIZE_ATTEMPTS" ]; do
+    if ! render_output "$format" "$input_file" "$output_file" "$render_width" "$render_height" "$render_scale"; then
+      return 1
+    fi
+
+    if ! dims="$(output_dimensions "$output_file" 2>/dev/null)"; then
+      echo "WARN: Unable to inspect rendered dimensions for $output_file; keeping current output." >&2
+      return 0
+    fi
+
+    read -r width height <<< "$dims"
+    if [ "$width" -lt "$height" ]; then
+      short_side="$width"
+    else
+      short_side="$height"
+    fi
+
+    if [ "$short_side" -ge "$MIN_SHORT_SIDE_PX" ]; then
+      return 0
+    fi
+
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge "$MAX_RESIZE_ATTEMPTS" ]; then
+      echo "WARN: $output_file rendered at ${width}x${height}; minimum short side ${MIN_SHORT_SIDE_PX}px was not reached after ${MAX_RESIZE_ATTEMPTS} attempts (scale=${render_scale})." >&2
+      return 1
+    fi
+
+    render_scale="$(scaled_render_scale "$render_scale" "$short_side")"
+    echo "Re-rendering $output_file to reach minimum short side ${MIN_SHORT_SIDE_PX}px (current: ${width}x${height}, next scale: ${render_scale})"
+  done
+
+  return 1
+}
+
+# Function to detect diagram complexity
+detect_complexity() {
+  local file="$1"
+  local line_count node_count subgraph_count arrow_count
+  
+  line_count=$(wc -l < "$file")
+  
+  # Count different types of mermaid elements with better error handling
+  node_count=$(grep -c -E '^\s*class\s+[A-Za-z0-9_]+\[.*\]\s*\{|^\s*[A-Za-z0-9_]+\[.*\]|^\s*[A-Za-z0-9_]+\{.*\}|^\s*[A-Za-z0-9_]+\(.*\)' "$file" 2>/dev/null)
+  [ -z "$node_count" ] && node_count=0
+  
+  subgraph_count=$(grep -c -E '^\s*subgraph\s+' "$file" 2>/dev/null)
+  [ -z "$subgraph_count" ] && subgraph_count=0
+  
+  arrow_count=$(grep -c -E '\-\-[>|]|==>' "$file" 2>/dev/null)
+  [ -z "$arrow_count" ] && arrow_count=0
+  
+  # Determine complexity based on multiple factors
+  if [ "$line_count" -gt "$COMPLEXITY_LINE_THRESHOLD" ] || [ "$node_count" -gt "$COMPLEXITY_NODE_THRESHOLD" ] || [ "$subgraph_count" -gt "$COMPLEXITY_SUBGRAPH_THRESHOLD" ] || [ "$arrow_count" -gt 30 ]; then
+    echo "complex"
+  else
+    echo "simple"
+  fi
+}
+
+
+declare -A MANIFEST_HASHES=()
+MANIFEST_DIRTY=0
+
+load_manifest() {
+  [ -d "$HASH_DIR" ] || return 0
+  local file hash key
+  for file in "$HASH_DIR"/*.hash; do
+    while read -r hash key; do
+      [ -n "${key:-}" ] && MANIFEST_HASHES["$key"]="$hash"
+    done < "$file"
+  done
+}
+
+# Hash of what determines a diagram's output: the normalized source plus render settings.
+content_hash() {
+  local file="$1"
+  {
+    cat "$file"
+    printf '\n--settings--\n%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+      "$RENDER_HASH_VERSION" "$WIDTH" "$HEIGHT" "$HIGH_RES_WIDTH" "$HIGH_RES_HEIGHT" \
+      "$ORIENTATION_MODE" "$MIN_SHORT_SIDE_PX" "$COMPLEXITY_LINE_THRESHOLD" \
+      "$COMPLEXITY_NODE_THRESHOLD" "$COMPLEXITY_SUBGRAPH_THRESHOLD"
+  } | sha256sum | cut -d' ' -f1
+}
+
+record_hash() {
+  local key="$1" hash="$2"
+  if [ "${MANIFEST_HASHES[$key]:-}" != "$hash" ]; then
+    MANIFEST_HASHES["$key"]="$hash"
+    MANIFEST_DIRTY=1
+  fi
+}
+
+# Writes one hash file per source (a line per export format), only when its content changed, so reruns
+# never churn them. On a full run, files for sources that no longer exist are removed.
+save_manifest() {
+  local prune_missing="$1" key base file desired
+  local -A wanted=()
+  for key in "${!MANIFEST_HASHES[@]}"; do
+    base="${key%.*}"
+    if [ "$prune_missing" = "1" ] && [ ! -f "docs/diagrams/source/${base}.mmd" ]; then
+      unset 'MANIFEST_HASHES[$key]'
+      MANIFEST_DIRTY=1
+      continue
+    fi
+  done
+  [ "$MANIFEST_DIRTY" = "1" ] || return 0
+  mkdir -p "$HASH_DIR"
+  for key in "${!MANIFEST_HASHES[@]}"; do
+    base="${key%.*}"
+    wanted["$base"]+="${MANIFEST_HASHES[$key]} ${key}"$'\n'
+  done
+  for base in "${!wanted[@]}"; do
+    file="$HASH_DIR/${base}.hash"
+    desired="$(printf '%s' "${wanted[$base]}" | LC_ALL=C sort -k2)"
+    if [ ! -f "$file" ] || [ "$(cat "$file")" != "$desired" ]; then
+      printf '%s\n' "$desired" > "$file"
+    fi
+  done
+  if [ "$prune_missing" = "1" ]; then
+    for file in "$HASH_DIR"/*.hash; do
+      [ -n "${wanted[$(basename "$file" .hash)]:-}" ] || rm -f "$file"
+    done
+  fi
+}
+
+# True when the export exists and was rendered from this exact content and settings.
+export_current() {
+  local key="$1" hash="$2" out="$3" format="$4"
+  [ "$FORCE" != "1" ] || return 1
+  [ -f "$out" ] || return 1
+  [ "${MANIFEST_HASHES[$key]:-}" = "$hash" ] || return 1
+  [ "$format" = "svg" ] || dimensions_meet_min_short_side "$out"
+}
+
+shopt -s nullglob
+
+# Determine which files to process
+if [ ${#SPECIFIED_FILES[@]} -gt 0 ]; then
+  # Process specified files
+  files=()
+  for spec_file in "${SPECIFIED_FILES[@]}"; do
+    if [[ "$spec_file" == /* ]]; then
+      # Absolute path provided
+      full_path="$spec_file"
+    else
+      # Relative path, assume it's in docs/diagrams/source/
+      full_path="docs/diagrams/source/$spec_file"
+    fi
+    
+    if [ -f "$full_path" ]; then
+      files+=("$full_path")
+    else
+      echo "Error: File not found: $full_path" >&2
+      exit 2
+    fi
+  done
+else
+  # Process all .mmd files (original behavior)
+  files=(docs/diagrams/source/*.mmd)
+fi
+
+if [ ${#files[@]} -eq 0 ]; then
+  if [ ${#SPECIFIED_FILES[@]} -gt 0 ]; then
+    echo "No valid Mermaid files found from specified arguments" >&2
+  else
+    echo "No Mermaid files found in docs/diagrams/source/*.mmd" >&2
+    echo "Please ensure Mermaid diagram source files are in docs/diagrams/source/" >&2
+  fi
+  exit 0
+fi
+
+failed=0
+failed_files=()
+rendered=0
+skipped=0
+total_files=0
+
+load_manifest
+
+for f in "${files[@]}"; do
+  normalized_input=$(mktemp --suffix=.mmd)
+  normalize_mermaid_file "$f" "$normalized_input"
+
+  base_name=$(basename "${f%.*}")
+  source_hash="$(content_hash "$normalized_input")"
+
+  if [ "$SEED_HASHES" = "1" ]; then
+    for format in $OUTPUT_FORMATS; do
+      if [ -f "docs/diagrams/exports/${format}/${base_name}.${format}" ]; then
+        record_hash "${base_name}.${format}" "$source_hash"
+      fi
+    done
+    rm -f "$normalized_input"
+    continue
+  fi
+
+  # Skip the whole file (including the orientation probe renders) when every export is current.
+  all_current=1
+  for format in $OUTPUT_FORMATS; do
+    export_current "${base_name}.${format}" "$source_hash" "docs/diagrams/exports/${format}/${base_name}.${format}" "$format" || all_current=0
+  done
+  if [ "$all_current" = "1" ]; then
+    for format in $OUTPUT_FORMATS; do
+      total_files=$((total_files + 1))
+      skipped=$((skipped + 1))
+    done
+    echo "Up-to-date (content hash unchanged): $f"
+    rm -f "$normalized_input"
+    continue
+  fi
+
+  orientation="$(choose_orientation "$normalized_input" "$WIDTH" "$HEIGHT")"
+
+  # Detect diagram complexity once per file
+  complexity=$(detect_complexity "$normalized_input")
+  if [ "$complexity" = "complex" ]; then
+    read -r render_width render_height <<< "$(orientation_dimensions "$HIGH_RES_WIDTH" "$HIGH_RES_HEIGHT" "$orientation")"
+    complexity_note=" (high resolution)"
+  else
+    read -r render_width render_height <<< "$(orientation_dimensions "$WIDTH" "$HEIGHT" "$orientation")"
+    complexity_note=""
+  fi
+  
+  # Show debug info once per file if requested
+  if [ "$complexity" = "complex" ] && [ "${DEBUG:-0}" = "1" ]; then
+    line_count=$(wc -l < "$normalized_input")
+    subgraph_count=$(grep -c -E '^\s*subgraph\s+' "$normalized_input" 2>/dev/null)
+    [ -z "$subgraph_count" ] && subgraph_count=0
+    arrow_count=$(grep -c -E '\-\-[>|]|==>' "$normalized_input" 2>/dev/null)
+    [ -z "$arrow_count" ] && arrow_count=0
+    echo "File: $f$complexity_note"
+    echo "  Complexity factors: $line_count lines, $subgraph_count subgraphs, $arrow_count connections"
+    echo "  Orientation: $orientation (${render_width} x ${render_height})"
+  fi
+  
+  # Process each output format
+  for format in $OUTPUT_FORMATS; do
+    # Create output in diagrams/exports/{format}/ directory
+    base_name=$(basename "${f%.*}")
+    out="docs/diagrams/exports/${format}/${base_name}.${format}"
+    
+    # Ensure export directory exists
+    export_dir="docs/diagrams/exports/${format}"
+    mkdir -p "$export_dir"
+    
+    total_files=$((total_files + 1))
+    
+    echo "Rendering $f -> $out$complexity_note"
+    
+    if export_current "${base_name}.${format}" "$source_hash" "$out" "$format"; then
+      echo "Up-to-date (skipping)"
+      skipped=$((skipped + 1))
+      continue
+    fi
+    
+    # Show resolution info for each format
+    if [ "$complexity" = "complex" ]; then
+      echo "Generating high resolution $format ($render_width x $render_height, orientation: $orientation)"
+    else
+      echo "Generating standard resolution $format ($render_width x $render_height, orientation: $orientation)"
+    fi
+    
+    if ! render_with_min_short_side "$normalized_input" "$out" "$format" "$render_width" "$render_height"; then
+      echo "WARN: Failed to render $f to $format with minimum short side ${MIN_SHORT_SIDE_PX}px; continuing with next file." >&2
+      failed=1
+      failed_files+=("$f -> $format")
+    else
+      rendered=$((rendered + 1))
+      record_hash "${base_name}.${format}" "$source_hash"
+    fi
+  done
+
+  rm -f "$normalized_input"
+done
+
+# Only a full run knows every source, so only it may prune stale entries.
+if [ ${#SPECIFIED_FILES[@]} -eq 0 ]; then save_manifest 1; else save_manifest 0; fi
+
+echo "Done. Attempted $total_files output file(s) from ${#files[@]} source diagram(s). Rendered: $rendered, Skipped: $skipped. Force: ${FORCE}."
+
+if [ "$failed" -ne 0 ]; then
+  echo "One or more diagrams failed to render. Please check the .mmd syntax and try again." >&2
+  printf "Failed files:\n" >&2
+  for ff in "${failed_files[@]}"; do
+    printf " - %s\n" "$ff" >&2
+  done
+  exit 1
+fi
