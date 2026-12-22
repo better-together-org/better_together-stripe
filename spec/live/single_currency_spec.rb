@@ -37,7 +37,8 @@ RSpec.describe 'The currency a Stripe buyer is offered', :js, :no_auth, :skip_ho
   # A one-time purchase, made through the gem's own Checkout with an inline line.
   it 'offers a one-time payment only in the order currency' do
     session = one_time_session
-    visit session.url
+    # Not visit: it waits for a load event Stripe's page does not reliably fire.
+    page.execute_script('window.location.assign(arguments[0])', session.url)
     expect_no_converted_price
 
     expect_only(session.reference, mode: 'payment', total_cents: 1000)
