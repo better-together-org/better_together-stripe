@@ -110,8 +110,18 @@ module BetterTogether
         def session_expired
           payment = payment_for_session or return replaced_or_missing
 
-          Payments::Fail.call(payment, failure_code: 'expired')
-          done(:processed, :payment_expired, payment)
+          fail_unless_replaced(payment)
+        end
+
+        # A newer session is opened while the payment is locked, with the earlier one expired first, so the payment just
+        # found may have moved on by the time the lock is ours. `with_lock` reads it again.
+        def fail_unless_replaced(payment)
+          payment.with_lock do
+            next replaced_or_missing unless payment.processor_session_reference == object['id'].to_s
+
+            Payments::Fail.call(payment, failure_code: 'expired')
+            done(:processed, :payment_expired, payment)
+          end
         end
 
         def intent_failed

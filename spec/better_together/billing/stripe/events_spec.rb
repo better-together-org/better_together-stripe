@@ -166,6 +166,19 @@ RSpec.describe BetterTogether::Billing::Stripe::Events do
       expect(payment.reload).to have_attributes(status: 'failed', failure_code: 'expired')
       expect(order.reload).to be_open
     end
+
+    # The buyer pressed "Pay" again: the earlier session is expired while the new one is being saved.
+    it 'leaves a payment alone when a newer session replaced this one while it waited for the lock', :aggregate_failures do
+      allow(payment).to receive(:with_lock).and_wrap_original do |lock, &block|
+        BetterTogether::Billing::Payment.where(id: payment.id).update_all(processor_session_reference: 'cs_2') # rubocop:disable Rails/SkipsModelValidations
+        lock.call(&block)
+      end
+      allow_any_instance_of(described_class).to receive(:payment_for_session).and_return(payment) # rubocop:disable RSpec/AnyInstance
+
+      expect(run.status).not_to eq(:processed)
+      expect(payment.reload).to have_attributes(status: payment.status, failure_code: nil)
+      expect(payment.status).not_to eq('failed')
+    end
   end
 
   describe 'an asynchronous payment that failed' do
