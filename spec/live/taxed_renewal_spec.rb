@@ -24,13 +24,15 @@ RSpec.describe 'Tax on Stripe renewals', :js, :no_auth, :skip_host_setup, :strip
     BetterTogether::Billing::Order.find(order.id)
   end
 
-  def renew(days)
-    stripe.v1.test_helpers.test_clocks.advance(clock.id, { frozen_time: days.days.from_now.to_i })
-    90.times do
-      break if stripe.v1.test_helpers.test_clocks.retrieve(clock.id).status == 'ready'
+  def clock_ready? = stripe.v1.test_helpers.test_clocks.retrieve(clock.id).status == 'ready'
 
-      sleep 2
-    end
+  def advance_clock(days)
+    stripe.v1.test_helpers.test_clocks.advance(clock.id, { frozen_time: days.days.from_now.to_i })
+    90.times { clock_ready? ? break : sleep(2) }
+  end
+
+  def renew(days)
+    advance_clock(days)
     deliver_stripe_events(types: %w[invoice.])
   end
 

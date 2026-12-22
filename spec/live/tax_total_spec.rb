@@ -13,28 +13,30 @@ RSpec.describe 'Tax on a Stripe order', :js, :no_auth, :skip_host_setup, :stripe
     StripeLive.client.v1.checkout.sessions.retrieve(reference, { expand: ['line_items'] })
   end
 
-  def buy_and_expect_stripe_to_charge_the_order
-    order = go_to_stripe(state: 'Quebec').reload
-    expect(order.tax_cents).to be_positive
-
+  def expect_session_to_match(order)
     session = stripe_session(order)
     expect([session.amount_total, session.total_details.amount_tax]).to eq([order.total_cents, order.tax_cents])
     expect(session.line_items.data.size).to eq(1)
+  end
 
+  def buy_on_stripe
+    order = go_to_stripe(state: 'Quebec').reload
+    expect(order.tax_cents).to be_positive
+    expect_session_to_match(order)
     pay_on_hosted_checkout(shot: false)
     expect(page).to have_current_path(%r{/billing/orders/#{order.id}}, wait: 90)
     deliver_stripe_events
     wait_for_status(order, 'paid')
-    expect(order.reload).to have_attributes(review_reason: nil)
+    order.reload
   end
 
   it 'charges the order total with each tax added as tax' do
-    buy_and_expect_stripe_to_charge_the_order
+    expect(buy_on_stripe).to have_attributes(review_reason: nil)
   end
 
   it 'charges the listed price when the price includes the tax' do
     host_platform.billing_tax_registrations.find_each { |registration| registration.update!(prices_include_tax: true) }
 
-    buy_and_expect_stripe_to_charge_the_order
+    expect(buy_on_stripe).to have_attributes(review_reason: nil)
   end
 end

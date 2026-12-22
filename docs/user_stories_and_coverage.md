@@ -44,6 +44,7 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 | B1 | buyer | choose Stripe at checkout, go to Stripe, pay by card, come back to a paid order | checkout_spec | stripe_method_choice_spec | hosted_checkout_spec | stripe_checkout_spec, stripe_orders_spec |
 | B2 | buyer | zero-decimal currency (JPY) charges the exact amount | checkout_spec | n/a | - | - |
 | B3 | buyer | tax is billed as tax and the Stripe total equals the order total, added or included | tax_rates_spec | n/a | tax_total_spec | stripe_orders_spec |
+| B11 | buyer | abroad, Stripe offers only the order currency at the order total | checkout_spec | n/a | single_currency_spec | - |
 | B4 | buyer | a declined card leaves the order unpaid and offers another try | - | n/a | payment_outcomes_spec | - |
 | B5 | buyer | cancel on Stripe returns to the order, unpaid, with a pay-again path | - | n/a | payment_outcomes_spec | - |
 | B6 | buyer | back from Stripe before the webhook shows processing, then paid | - | n/a | hosted_checkout_spec | - |
