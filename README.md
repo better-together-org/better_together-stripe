@@ -66,6 +66,8 @@ The stack mirrors Community Engine's: `docker-compose.yml` (PostGIS, Redis, the 
 
 - `bin/dc-ci` runs every hermetic spec, including Capybara and Selenium feature specs (axe and 320px checks) in `spec/features`.
 - `bin/docs_screenshots` runs `spec/docs_screenshots` (none yet).
+- A deployed app needs a webhook endpoint created on `API_VERSION` (an endpoint keeps the version it was created with) that
+  sends the events in `BetterTogether::Billing::Stripe::WebhookEvents.all` to `/pay/webhooks/stripe`.
 - `bin/dc-run bash -c 'STRIPE_LIVE=1 bundle exec rspec spec/live'` drives a real browser on Stripe's hosted page against a TEST account.
   It pays on the hosted page, returns to the order, and runs renewals on Stripe test clocks.
 - `docs/user_stories_and_coverage.md` is the story matrix; `bin/check_stripe_matrix` keeps it honest.

@@ -29,7 +29,31 @@ module StripeLive
   def events_since(since, types: nil)
     list = client.v1.events.list({ created: { gte: since.to_i }, limit: 100 }).auto_paging_each.to_a
     list = list.select { |event| types.any? { |t| event.type.start_with?(t) } } if types
-    list.sort_by { |event| [event.created, event.id] }
+    list.sort_by { |event| [event.created, event.id] }.map { |event| as_delivered(event) }
+  end
+
+  # The events API renders an event in the account's default version, not the one a webhook endpoint on API_VERSION is
+  # sent. With STRIPE_EVENT_CAPTURE (the output of `stripe listen --latest --format JSON`) that body is replayed instead.
+  def as_delivered(event, wait: 90)
+    path = ENV.fetch('STRIPE_EVENT_CAPTURE', nil)
+    return event if path.blank?
+
+    line = captured_line(path, event, wait)
+    captured = ::Stripe::Event.construct_from(JSON.parse(line, symbolize_names: true))
+    return captured if captured.api_version == BetterTogether::Billing::Stripe::API_VERSION
+
+    raise "#{event.type} arrived as #{captured.api_version}, not #{BetterTogether::Billing::Stripe::API_VERSION}"
+  end
+
+  def captured_line(path, event, wait)
+    deadline = Time.zone.now + wait
+    loop do
+      line = File.foreach(path).find { |l| l.start_with?('{') && l.include?(%("#{event.id}")) && l.end_with?("\n") }
+      return line if line
+      raise "#{event.type} #{event.id} never reached the Stripe CLI" if Time.zone.now > deadline
+
+      sleep 1
+    end
   end
 
   # Signs and posts one event to the app, exactly as Stripe does. Returns the HTTP status.
