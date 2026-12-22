@@ -32,7 +32,7 @@ module BetterTogether
 
         def processor_name = :stripe
 
-        def capabilities = %i[checkout portal catalog_sync lookups refunds]
+        def capabilities = %i[checkout portal catalog_sync lookups refunds subscription_tax]
 
         # Pay's ingestion allow-list, matched by prefix. Refund and dispute events join in B4.
         def webhook_event_types = Events::TYPES
@@ -86,6 +86,12 @@ module BetterTogether
           Errors.guard { Portal.new(client(context)).receipt_url(payment.processor_reference) }
         rescue ProcessorAdapter::LookupError
           nil
+        end
+
+        def sync_subscription_taxes(context:, subscription_reference:, taxes:, dry_run:, idempotency_key:)
+          Errors.guard do
+            SubscriptionTaxes.new(client(context)).call(subscription_reference, taxes:, dry_run:, idempotency_key:)
+          end
         end
 
         def create_portal_session(context:, owner:, return_url:)

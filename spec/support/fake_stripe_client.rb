@@ -2,15 +2,17 @@
 
 # A recording stand-in for ::Stripe::StripeClient. Each resource keeps its calls and returns real ::Stripe objects,
 # so the adapter is tested against the SDK's own types without a network.
-class FakeStripeClient
+class FakeStripeClient # rubocop:disable Metrics/ClassLength
   Resource = Struct.new(:calls, :builder, :listing) do
     def create(params, opts = {}) = record(:create, params, opts) { remember(params.merge(id: next_id)) }
     def update(id, params, opts = {}) = record(:update, params, opts, id) { remember(known(id).merge(params).merge(id:)) }
     def expire(id, params, opts = {}) = record(:expire, params, opts, id) { builder.call(id:, status: 'expired') }
     def retrieve(id, *) = record(:retrieve, {}, {}, id) { known(id).empty? ? builder.call(id:) : remember(known(id)) }
-    def list(params = {}, *) = record(:list, params, {}) { ::Stripe::ListObject.construct_from(data: listing.call(params)) }
+    def list(params = {}, *) = record(:list, params, {}) { page(listing.call(params)) }
 
     private
+
+    def page(data) = ::Stripe::ListObject.construct_from(data:, has_more: false)
 
     # Stripe returns the whole object on every call, so what was created is what an update or a later read returns.
     def remember(attrs) = builder.call(attrs).tap { (@made ||= {})[attrs[:id]] = attrs }
@@ -30,10 +32,11 @@ class FakeStripeClient
   Checkout = Struct.new(:sessions)
 
   attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes, :billing_portal, :charges, :subscriptions,
-              :invoices, :invoice_payments
+              :invoices, :invoice_payments, :tax_rates
 
   def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {}, refund: {}, dispute: {}, charge: {},
-                 subscription: {}, invoice: {}, invoice_payments: [], session_list: [])
+                 subscription: {}, invoice: {}, invoice_payments: [], session_list: [], tax_rate_list: [])
+    @tax_rate_list = tax_rate_list
     @invoice = invoice
     @invoice_payment_list = invoice_payments
     @session_list = session_list
@@ -62,6 +65,7 @@ class FakeStripeClient
   end
 
   def build_invoice_resources
+    @tax_rates = Resource.new([], method(:build_tax_rate), ->(_) { @tax_rate_list })
     @invoices = Resource.new([], method(:build_invoice), ->(_) { [] })
     @invoice_payments = Resource.new([], method(:build_invoice), ->(_) { @invoice_payment_list })
   end
@@ -79,6 +83,11 @@ class FakeStripeClient
   def v1 = self
 
   private
+
+  def build_tax_rate(attrs)
+    listed = @tax_rate_list.find { |rate| rate[:id] == attrs[:id] } || {}
+    ::Stripe::TaxRate.construct_from({ object: 'tax_rate', active: true, metadata: {} }.merge(listed).merge(attrs))
+  end
 
   def build_invoice(attrs) = ::Stripe::Invoice.construct_from({ object: 'invoice' }.merge(@invoice).merge(attrs))
 

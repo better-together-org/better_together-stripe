@@ -67,7 +67,7 @@ The stack mirrors Community Engine's: `docker-compose.yml` (PostGIS, Redis, the 
 - `bin/dc-ci` runs every hermetic spec, including Capybara and Selenium feature specs (axe and 320px checks) in `spec/features`.
 - `bin/docs_screenshots` runs `spec/docs_screenshots` (none yet).
 - `bin/dc-run bash -c 'STRIPE_LIVE=1 bundle exec rspec spec/live'` drives a real browser on Stripe's hosted page against a TEST account.
-  It reaches Checkout, shows the tax line and fills the card; the return leg after Subscribe still stalls (open).
+  It pays on the hosted page, returns to the order, and runs renewals on Stripe test clocks.
 - `docs/user_stories_and_coverage.md` is the story matrix; `bin/check_stripe_matrix` keeps it honest.
 
 Two defects the browser found and this gem works around: core's Pay form lets Turbo follow a cross-origin redirect (needs `data-turbo=false`

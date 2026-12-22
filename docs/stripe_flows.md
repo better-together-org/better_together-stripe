@@ -18,7 +18,7 @@ sequenceDiagram
   CE->>CE: Order awaiting_payment, Payment pending
   Buyer->>CE: Pay now
   CE->>Gem: create_checkout_session(order, payment, key)
-  Gem->>Stripe: Checkout Session (idempotency key, tax as its own line)
+  Gem->>Stripe: Checkout Session (idempotency key, tax as tax rates on the lines)
   Stripe-->>Gem: session id and hosted url
   Gem-->>CE: session reference (stored on the payment)
   CE-->>Buyer: Redirect to Stripe
@@ -96,6 +96,10 @@ flowchart LR
 
 Rendered: [PNG](diagrams/exports/png/stripe_plan_sync_flow.png), [SVG](diagrams/exports/svg/stripe_plan_sync_flow.svg).
 
+### Tax
+
+Tax is billed as Stripe tax rates on the lines, one per CE rate, percentage and inclusiveness, reused across sessions, so renewals carry it. When a CE rate changes, core calls `sync_subscription_taxes`, which changes the subscription without proration, so only later invoices differ. Subscriptions made earlier are backfilled with core's `better_together:billing:backfill_subscription_taxes` task (dry run unless `APPLY=true`).
+
 ### A subscription renews
 
 ```mermaid
@@ -111,6 +115,7 @@ flowchart TD
   M -- no --> RT[Retry, then ignore as not ours]
   M -- yes --> SY[Fetch the subscription from Stripe and sync Pay's row]
   SY --> CH[Core sees the row change and recomputes access]
+  SY --> RO[Paid renewal: core records an order and payment with the tax billed]
   CH --> OP[Paid: subscription_renewing]
   CH --> OF[Failed: subscription_past_due alert, grace period starts]
 ```
