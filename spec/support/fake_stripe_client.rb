@@ -29,10 +29,14 @@ class FakeStripeClient
 
   Checkout = Struct.new(:sessions)
 
-  attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes, :billing_portal, :charges, :subscriptions
+  attr_reader :products, :prices, :customers, :checkout, :payment_intents, :refunds, :disputes, :billing_portal, :charges, :subscriptions,
+              :invoices, :invoice_payments
 
   def initialize(product: nil, price_list: [], product_list: [], session: {}, intent: {}, refund: {}, dispute: {}, charge: {},
-                 subscription: {})
+                 subscription: {}, invoice: {}, invoice_payments: [], session_list: [])
+    @invoice = invoice
+    @invoice_payment_list = invoice_payments
+    @session_list = session_list
     @subscription = subscription
     @charge = charge
     @refund = refund
@@ -53,7 +57,13 @@ class FakeStripeClient
   end
 
   def build_checkout_resource
-    @checkout = Checkout.new(Resource.new([], method(:build_session), ->(_) { [] }))
+    @checkout = Checkout.new(Resource.new([], method(:build_session), ->(_) { @session_list }))
+    build_invoice_resources
+  end
+
+  def build_invoice_resources
+    @invoices = Resource.new([], method(:build_invoice), ->(_) { [] })
+    @invoice_payments = Resource.new([], method(:build_invoice), ->(_) { @invoice_payment_list })
   end
 
   Portal = Struct.new(:sessions)
@@ -69,6 +79,8 @@ class FakeStripeClient
   def v1 = self
 
   private
+
+  def build_invoice(attrs) = ::Stripe::Invoice.construct_from({ object: 'invoice' }.merge(@invoice).merge(attrs))
 
   def build_product(attrs)
     base = @stored_product || {}

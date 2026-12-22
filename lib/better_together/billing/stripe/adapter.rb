@@ -95,7 +95,9 @@ module BetterTogether
         # Refunds a charge. Stripe works out the currency from the charge, so it is not sent.
         def refund(context:, payment_reference:, amount_cents:, currency:, idempotency_key:, reason: nil) # rubocop:disable Lint/UnusedMethodArgument
           Errors.guard do
-            Refunding.new(client(context)).call(charge: payment_reference, amount_cents:, idempotency_key:, reason:)
+            stripe = client(context)
+            charge = Charges.new(stripe).charge_for(payment_reference, platform: context.platform)
+            Refunding.new(stripe).call(charge:, amount_cents:, idempotency_key:, reason:)
           end
         end
 
