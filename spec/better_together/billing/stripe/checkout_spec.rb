@@ -44,6 +44,13 @@ RSpec.describe BetterTogether::Billing::Stripe::Checkout do
       expect(sent[:params][:success_url]).to eq('https://app.test/orders/1/return?locale=en&checkout_session={CHECKOUT_SESSION_ID}')
     end
 
+    it 'turns Adaptive Pricing off, so Stripe offers only the order currency and the total core worked out' do
+      checkout.create(**arguments)
+      checkout.create(**arguments, lines: [linked], mode: :subscription)
+
+      expect(client.checkout.sessions.calls.pluck(:params)).to all(include(adaptive_pricing: { enabled: false }))
+    end
+
     it 'puts the tax on its own line so Stripe charges exactly what core worked out' do
       checkout.create(**arguments)
       items = sent[:params][:line_items]

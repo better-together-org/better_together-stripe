@@ -51,8 +51,9 @@ module BetterTogether
 
         def session_params(order:, success_url:, cancel_url:, metadata:, mode:)
           meta = metadata.transform_keys(&:to_s).transform_values(&:to_s)
+          # Adaptive Pricing would offer a converted amount core never worked out, whatever the Stripe Dashboard says.
           params = { mode: mode.to_s, success_url: return_url(success_url), cancel_url:, client_reference_id: order.id.to_s,
-                     metadata: meta }
+                     metadata: meta, adaptive_pricing: { enabled: false } }
           params[mode.to_s == 'subscription' ? :subscription_data : :payment_intent_data] = { metadata: meta }
           expiry = expires_at(order)
           params[:expires_at] = expiry if expiry
