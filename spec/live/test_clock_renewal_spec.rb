@@ -52,6 +52,38 @@ RSpec.describe 'A Stripe subscription renewing on a test clock', :js, :no_auth, 
     expect(subscription.status).to eq('active')
   end
 
+  def term_for(subscription) = BetterTogether::Billing::SubscriptionTerm.find_by!(pay_subscription_id: subscription.id)
+
+  it 'ends a cancelled subscription when the paid period runs out, and not before', :aggregate_failures do
+    subscription = subscribe_with(:ok)
+    term = term_for(subscription)
+
+    BetterTogether::Billing::Subscriptions::Cancel.call(term:)
+    BetterTogether::Billing::Subscriptions::Resume.call(term: term.reload)
+    expect(subscription.reload.ends_at).to be_nil
+    BetterTogether::Billing::Subscriptions::Cancel.call(term: term.reload)
+    deliver_stripe_events(types: %w[customer.subscription.])
+    expect(subscription.reload.status).to eq('active')
+    expect(subscription.ends_at).to be > Time.current
+
+    run_clock_past_renewal
+    wait_for_stripe_event('customer.subscription.deleted')
+    deliver_stripe_events(types: %w[customer.subscription.])
+
+    expect(subscription.reload.status).to eq('canceled')
+  end
+
+  it 'ends a subscription at once when a steward says so', :aggregate_failures do
+    subscription = subscribe_with(:ok)
+
+    BetterTogether::Billing::Subscriptions::Cancel.call(term: term_for(subscription), now: true)
+    wait_for_stripe_event('customer.subscription.deleted')
+    deliver_stripe_events(types: %w[customer.subscription.])
+
+    expect(subscription.reload.status).to eq('canceled')
+    expect(stripe.v1.subscriptions.retrieve(subscription.processor_id).status).to eq('canceled')
+  end
+
   it 'marks the subscription past due when the renewal card is declined' do
     subscription = subscribe_with(:ok)
     break_the_card(subscription)

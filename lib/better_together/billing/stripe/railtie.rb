@@ -4,6 +4,8 @@ module BetterTogether
   module StripeGem
     class Railtie < ::Rails::Railtie
       config.i18n.load_path += Dir[File.expand_path('../../../../config/locales/*.yml', __dir__)]
+      rake_tasks { load File.expand_path('../../../tasks/stripe_webhooks.rake', __dir__) }
+
       config.to_prepare { BetterTogether::StripeGem.load_and_register! }
 
       # The Pay and Manage buttons post a form that Stripe answers with a redirect to its hosted pages. A browser applies the

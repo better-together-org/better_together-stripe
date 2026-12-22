@@ -140,6 +140,11 @@ module StripeLiveHelpers
     end
   end
 
+  # Stripe makes some events a few seconds after the call that causes them.
+  def wait_for_stripe_event(type, wait: 90)
+    Timeout.timeout(wait) { sleep 3 until StripeLive.events_since(started_at, types: [type]).any? }
+  end
+
   def replay_stripe_events(since:, url: nil, types: nil)
     target = url || "#{Capybara.current_session.server.base_url}/pay/webhooks/stripe"
     StripeLive.events_since(since, types:).map { |event| [event.type, StripeLive.deliver(event, url: target, host: URI(target).authority)] }
