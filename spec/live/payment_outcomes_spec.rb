@@ -11,7 +11,7 @@ RSpec.describe 'Payment outcomes on Stripe hosted Checkout', :js, :no_auth, :ski
   it 'leaves the order unpaid when the card is declined, and Stripe keeps the buyer on its page to try again' do
     order = go_to_stripe
     pay_on_hosted_checkout(card: :declined)
-    in_any_frame { expect(page).to have_text(/declined/i, wait: 30) }
+    expect(in_any_frame(wait: 30) { page.assert_text(/declined/i, wait: 1) }).to be(true)
     live_shot('hosted_checkout_declined')
     expect(page).to have_current_path(/checkout\.stripe\.com/, url: true)
     deliver_stripe_events
@@ -41,7 +41,7 @@ RSpec.describe 'Payment outcomes on Stripe hosted Checkout', :js, :no_auth, :ski
     order = go_to_stripe
     pay_on_hosted_checkout(card: :three_d_secure)
     complete_three_d_secure(outcome: :fail)
-    in_any_frame { expect(page).to have_text(/authenticat|unable|failed/i, wait: 30) }
+    expect(in_any_frame(wait: 30) { page.assert_text(/authenticat|unable|failed/i, wait: 1) }).to be(true)
     deliver_stripe_events
     expect(order.reload.status).to eq('awaiting_payment')
   end

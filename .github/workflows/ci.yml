@@ -104,6 +104,91 @@ jobs:
           path: tmp/capybara-artifacts
           if-no-files-found: ignore
 
+  # Real Stripe TEST account: a browser pays on Stripe's hosted page and the specs sign and replay the events Stripe made,
+  # as bin/dc-live does locally. Advisory (not in ci-gate) until it has a run of clean results. Fork pull requests get
+  # no secrets, so the job passes with a notice there.
+  stripe-live:
+    name: Stripe live (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One run at a time: every run reads the same account's event list.
+    concurrency:
+      group: stripe-live
+      cancel-in-progress: false
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_DB: rails_test
+          POSTGRES_USER: rails
+          POSTGRES_PASSWORD: password
+        options: >-
+          --health-cmd "pg_isready -U rails -d rails_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          show-progress: false
+
+      # ruby-vips loads libvips through FFI, so only the runtime library is needed.
+      - name: Install libvips
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends libvips42t64 || sudo apt-get -qq install -y --no-install-recommends libvips42
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # The specs run inside Community Engine's dummy app at the commit pinned by CE_REF, so load its schema.
+      - name: Prepare the database
+        run: |
+          export BUNDLE_GEMFILE="$GITHUB_WORKSPACE/Gemfile"
+          cd "$(bundle show better_together)/spec/dummy"
+          bundle exec rails db:create db:schema:load
+
+      - name: Get the webhook signing secret from the Stripe CLI
+        env:
+          STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$STRIPE_API_KEY" ]]; then
+            echo "::notice::No Stripe test key available; live specs skipped."
+            exit 0
+          fi
+          [[ "$STRIPE_API_KEY" =~ ^(sk|rk)_test_ ]] || { echo "::error::STRIPE_TEST_PRIVATE_KEY is not a test key"; exit 1; }
+          secret=$(docker run --rm -e STRIPE_API_KEY stripe/stripe-cli:v1.55.17 listen --print-secret | tr -d '\r\n')
+          [[ "$secret" == whsec_* ]] || { echo "::error::the Stripe CLI returned no signing secret"; exit 1; }
+          echo "::add-mask::$secret"
+          echo "STRIPE_SIGNING_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "STRIPE_LIVE=1" >> "$GITHUB_ENV"
+
+      - name: Run live Stripe specs
+        if: env.STRIPE_LIVE == '1'
+        env:
+          STRIPE_PRIVATE_KEY: ${{ secrets.STRIPE_TEST_PRIVATE_KEY }}
+        run: bundle exec rspec spec/live --format documentation
+
+      - name: Keep browser artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stripe-live-artifacts
+          path: tmp/capybara-artifacts
+          if-no-files-found: ignore
+
   ci-gate:
     name: ci-gate
     if: always()
