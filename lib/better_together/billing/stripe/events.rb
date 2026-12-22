@@ -30,6 +30,7 @@ module BetterTogether
           @event = event
           @context = context
           @checkout = Checkout.new(client)
+          @charges = Charges.new(client)
         end
 
         def call
@@ -57,12 +58,19 @@ module BetterTogether
         end
 
         def settle(payment, session)
-          charge = charge_id(session)
+          charge = session_charge(payment, session)
           pay_charge = pay_charge_for(charge)
           return waiting('pay_charge_missing') if charge && pay_charge.nil? && event.attempt_count.to_i < PAY_SYNC_ATTEMPTS
 
           Payments::Succeed.call(payment, reference: charge || session.id, amount_cents: session.amount_total, pay_charge:)
           adopt(payment, session) || done(:processed, :payment_succeeded, payment)
+        end
+
+        # The session's charge; a payment already saved with the session id is put right on a redelivery.
+        def session_charge(payment, session)
+          charge = @charges.for_session(session)
+          @charges.repair(payment, charge) if charge && payment.processor_reference.to_s.start_with?(Charges::SESSION_PREFIX)
+          charge
         end
 
         # Binds the subscription Stripe made to the order that bought it, once Pay has mirrored it.
@@ -180,13 +188,7 @@ module BetterTogether
           ignored('the subscription is not one of ours')
         end
 
-        def payment_for_charge(charge)
-          return if charge.blank?
-
-          Payment.where(processor: 'stripe', processor_reference: charge.to_s).find do |payment|
-            payment.order.platform_id == context.platform.id
-          end
-        end
+        def payment_for_charge(charge) = @charges.payment_for(charge, platform: context.platform)
 
         def payment_for_session
           Payment.where(processor: 'stripe', processor_session_reference: object['id'].to_s)
@@ -199,11 +201,6 @@ module BetterTogether
         end
 
         def ours?(metadata, payment) = metadata && metadata['bt_payment_id'].to_s == payment.id.to_s
-
-        def charge_id(session)
-          intent = session.payment_intent
-          intent.respond_to?(:latest_charge) ? intent.latest_charge.to_s.presence : nil
-        end
 
         def pay_charge_for(charge)
           return if charge.blank?
