@@ -105,8 +105,8 @@ jobs:
           if-no-files-found: ignore
 
   # Real Stripe TEST account: a browser pays on Stripe's hosted page and the specs sign and replay the events Stripe made,
-  # as bin/dc-live does locally. Advisory (not in ci-gate) while the return leg from Stripe is unreliable. Fork pull
-  # requests get no secrets, so the job passes with a notice there.
+  # as bin/dc-live does locally. Advisory (not in ci-gate) until it has a run of clean results. Fork pull requests get
+  # no secrets, so the job passes with a notice there.
   stripe-live:
     name: Stripe live (advisory)
     runs-on: ubuntu-latest
