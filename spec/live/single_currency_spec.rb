@@ -31,7 +31,7 @@ RSpec.describe 'The currency a Stripe buyer is offered', :js, :no_auth, :skip_ho
 
     order.reload
     expect_only(order.payments.where(processor: 'stripe').last.processor_session_reference, mode: 'subscription',
-                                                                                              total_cents: order.total_cents)
+                                                                                            total_cents: order.total_cents)
   end
 
   # A one-time purchase, made through the gem's own Checkout with an inline line.
