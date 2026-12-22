@@ -77,6 +77,20 @@ module StripeLiveHelpers
     page.save_screenshot(File.join(directory, "stripe_live_#{name}.png")) # rubocop:disable Lint/Debugger -- documentation capture, not debugging
   end
 
+  def save_stripe_failure(label)
+    directory = File.expand_path('../../tmp/capybara-artifacts', __dir__)
+    FileUtils.mkdir_p(directory)
+    name = File.join(directory, "stripe_live_line_#{label}")
+    page.save_screenshot("#{name}.png") # rubocop:disable Lint/Debugger -- failure capture
+    texts = [page.current_url.split('#').first, page.text]
+    page.all('iframe', visible: :all).to_a.each do |frame|
+      page.within_frame(frame) { texts << "--- frame\n#{page.text}" }
+    rescue Selenium::WebDriver::Error::WebDriverError, Capybara::ElementNotFound
+      next
+    end
+    File.write("#{name}.txt", texts.join("\n"))
+  end
+
   # Runs the block inside the first Stripe frame where it succeeds: hosted Checkout puts its form in a frame.
   def in_any_frame(wait: 60)
     deadline = Time.zone.now + wait
@@ -163,5 +177,9 @@ RSpec.configure do |config|
     WebMock.allow_net_connect!
   end
   config.after(:each, :stripe_live) { WebMock.disable_net_connect!(allow_localhost: true) }
+  # On failure keep what the browser showed, Stripe's frames included (test-mode data only); CI uploads this directory.
+  config.after(:each, :stripe_live) do |example|
+    save_stripe_failure(example.metadata[:line_number]) if example.exception && !example.skipped?
+  end
 end
 # rubocop:enable Metrics/AbcSize, Layout/LineLength
