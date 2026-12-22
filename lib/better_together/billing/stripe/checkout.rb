@@ -7,6 +7,8 @@ module BetterTogether
       # never works out an amount of its own.
       class Checkout
         RETURN_PARAM = 'checkout_session'
+        # Marks a session whose tax is billed as tax rates, so its breakdown is what was charged.
+        TAX_MODE = { 'bt_tax_mode' => 'rates' }.freeze
         # Stripe replaces this literal with the session id, so it must not be URL-encoded.
         SESSION_PLACEHOLDER = '{CHECKOUT_SESSION_ID}'
         # Stripe accepts an expiry between 30 minutes and 24 hours from now.
@@ -19,9 +21,11 @@ module BetterTogether
         end
 
         def create(context:, order:, payment:, success_url:, cancel_url:, idempotency_key:, metadata:, tax_cents:, mode:, lines:)
-          params = session_params(order:, success_url:, cancel_url:, metadata:, mode:)
-                   .merge(customer: @customers.stripe_id(order:, context:), line_items: line_items(lines, tax_cents.to_i, payment.currency))
-          core_session(@client.v1.checkout.sessions.create(params, { idempotency_key: }), tax_cents.to_i)
+          rated = lines.any? { |line| line.taxes.any? }
+          params = session_params(order:, success_url:, cancel_url:, metadata: rated ? metadata.merge(TAX_MODE) : metadata, mode:)
+                   .merge(customer: @customers.stripe_id(order:, context:),
+                          line_items: line_items(lines, rated ? 0 : tax_cents.to_i, payment.currency))
+          core_session(@client.v1.checkout.sessions.create(params, { idempotency_key: }), rated, tax_cents.to_i)
         end
 
         # Only what Stripe says about the session. Core matched the id to the payment before calling this.
@@ -32,7 +36,7 @@ module BetterTogether
 
         # The session as Stripe has it now, with its payment intent so the charge is known.
         def fetch(session_id)
-          @client.v1.checkout.sessions.retrieve(session_id, { expand: ['payment_intent'] })
+          @client.v1.checkout.sessions.retrieve(session_id, { expand: ['payment_intent', 'total_details.breakdown'] })
         end
 
         # Lets a session that can still be paid lapse, so a buyer cannot pay an order core has released.
@@ -45,7 +49,12 @@ module BetterTogether
 
         private
 
-        def core_session(session, tax_cents)
+        # With tax rates Stripe works the tax out, so report what it added on top of the prices.
+        def core_session(session, rated, tax_cents)
+          if rated
+            total = session[:amount_total]
+            tax_cents = total && (total - session[:amount_subtotal])
+          end
           CheckoutSession.new(url: session.url, reference: session.id, expires_at: Time.zone.at(session.expires_at), tax_cents:)
         end
 
@@ -78,9 +87,12 @@ module BetterTogether
           (Time.current + [lifetime, MAX_LIFETIME].min).to_i
         end
 
-        # Tax is its own line so Stripe charges exactly what core worked out; included tax is already in the prices.
+        # Tax is billed as tax rates on the lines. A tax with no rate to name is charged as its own line instead.
         def line_items(lines, tax_cents, currency)
-          items = lines.map { |line| line_item(line) }
+          rates = TaxRates.new(@client)
+          items = lines.map do |line|
+            line.taxes.any? ? line_item(line).merge(tax_rates: rates.ids_for(line.taxes)) : line_item(line)
+          end
           items << tax_item(tax_cents, currency) if tax_cents.positive?
           items
         end

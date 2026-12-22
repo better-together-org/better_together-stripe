@@ -10,5 +10,6 @@ flowchart TD
   M -- no --> RT[Retry, then ignore as not ours]
   M -- yes --> SY[Fetch the subscription from Stripe and sync Pay's row]
   SY --> CH[Core sees the row change and recomputes access]
+  SY --> RO[Paid renewal: core records an order and payment with the tax billed]
   CH --> OP[Paid: subscription_renewing]
   CH --> OF[Failed: subscription_past_due alert, grace period starts]

@@ -43,14 +43,15 @@ module BetterTogether
           payment
         end
 
-        private
-
+        # The charge that paid an invoice, or nil when none did.
         def for_invoice(invoice_id)
           return if invoice_id.blank?
 
           paid = @client.v1.invoice_payments.list({ invoice: invoice_id, status: 'paid', expand: ['data.payment.payment_intent'] })
           paid.data.filter_map { |item| charge_of(item.payment) }.first
         end
+
+        private
 
         def charge_of(payment)
           payment[:type] == 'charge' ? id_of(payment[:charge]) : latest_charge(payment[:payment_intent])

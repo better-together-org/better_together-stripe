@@ -62,8 +62,21 @@ module BetterTogether
           pay_charge = pay_charge_for(charge)
           return waiting('pay_charge_missing') if charge && pay_charge.nil? && event.attempt_count.to_i < PAY_SYNC_ATTEMPTS
 
-          Payments::Succeed.call(payment, reference: charge || session.id, amount_cents: session.amount_total, pay_charge:)
+          Payments::Succeed.call(payment, reference: charge || session.id, amount_cents: session.amount_total, pay_charge:,
+                                          taxes: session_taxes(session))
           adopt(payment, session) || done(:processed, :payment_succeeded, payment)
+        end
+
+        # What Stripe charged by rate; nil when the tax was not billed as rates, so core keeps what it worked out.
+        def session_taxes(session)
+          return unless session.metadata && session.metadata['bt_tax_mode'] == 'rates'
+
+          breakdown = session[:total_details] && session[:total_details][:breakdown]
+          return unless breakdown
+
+          breakdown[:taxes].map do |tax|
+            ChargedTax.new(rate_ref: tax[:rate].metadata.to_h.stringify_keys[TaxRates::REF], amount_cents: tax[:amount])
+          end
         end
 
         # The session's charge; a payment already saved with the session id is put right on a redelivery.
@@ -153,7 +166,28 @@ module BetterTogether
         # date from what Stripe says now; core recomputes access when that row changes.
         # The first invoice is settled through its Checkout session.
         def invoice_paid
-          renewed(:processed, :subscription_renewing)
+          result = renewed(:processed, :subscription_renewing)
+          return result unless result.status == :processed
+
+          record_renewal || result
+        end
+
+        # A paid renewal is an order in core. Nil when it was recorded or there is nothing to record.
+        def record_renewal
+          term = renewing_term or return
+          renewal = RenewalOrder.new(@client, charges: @charges)
+          invoice = renewal.paid_invoice(object['id']) or return
+          charge = renewal.charge_for(invoice)
+          pay_charge = pay_charge_for(charge)
+          return waiting('pay_charge_missing') if charge && pay_charge.nil? && event.attempt_count.to_i < PAY_SYNC_ATTEMPTS
+
+          renewal.record(term:, invoice:, charge:, pay_charge:)
+          nil
+        end
+
+        def renewing_term
+          pay_subscription = pay_subscription_for(invoice_subscription_id)
+          SubscriptionTerm.find_by(platform_id: context.platform.id, pay_subscription_id: pay_subscription.id)
         end
 
         def invoice_failed

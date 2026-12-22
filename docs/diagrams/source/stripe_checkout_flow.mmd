@@ -8,7 +8,7 @@ sequenceDiagram
   CE->>CE: Order awaiting_payment, Payment pending
   Buyer->>CE: Pay now
   CE->>Gem: create_checkout_session(order, payment, key)
-  Gem->>Stripe: Checkout Session (idempotency key, tax as its own line)
+  Gem->>Stripe: Checkout Session (idempotency key, tax as tax rates on the lines)
   Stripe-->>Gem: session id and hosted url
   Gem-->>CE: session reference (stored on the payment)
   CE-->>Buyer: Redirect to Stripe
