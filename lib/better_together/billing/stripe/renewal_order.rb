@@ -21,10 +21,17 @@ module BetterTogether
 
         def record(term:, invoice:, charge:, pay_charge:)
           Subscriptions::RecordRenewal.call(term:, reference: invoice.id, amount_cents: invoice[:amount_paid], taxes: taxes(invoice),
-                                            charge_reference: charge, pay_charge:)
+                                            charge_reference: charge, pay_charge:, price_references: price_references(invoice))
         end
 
         private
+
+        # The prices billed, so core can apply a plan change that was waiting for one. Newer API versions nest them.
+        def price_references(invoice)
+          Array(invoice.to_hash.dig(:lines, :data)).filter_map do |line|
+            line.dig(:pricing, :price_details, :price) || line.dig(:price, :id)
+          end
+        end
 
         def taxes(invoice)
           Array(invoice[:total_taxes]).map do |tax|

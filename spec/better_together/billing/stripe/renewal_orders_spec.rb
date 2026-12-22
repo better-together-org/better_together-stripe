@@ -12,6 +12,7 @@ RSpec.describe 'Stripe renewal invoices recorded as orders' do # rubocop:disable
       subscription: { id: 'sub_1' },
       tax_rate_list: [{ id: 'txr_gst', percentage: 5.0, inclusive: false, metadata: { bt_tax_rate_id: 'rate-gst' } }],
       invoice: { id: 'in_1', status: 'paid', amount_paid: 1050,
+                 lines: { data: [{ pricing: { price_details: { price: 'price_1' } } }] },
                  total_taxes: [{ amount: 50, tax_rate_details: { tax_rate: 'txr_gst' } }] },
       invoice_payments: [{ payment: { type: 'charge', charge: 'ch_9' } }]
     )
@@ -42,6 +43,7 @@ RSpec.describe 'Stripe renewal invoices recorded as orders' do # rubocop:disable
 
     expect(BetterTogether::Billing::Subscriptions::RecordRenewal).to have_received(:call)
       .with(term:, reference: 'in_1', amount_cents: 1050, charge_reference: 'ch_9', pay_charge: nil,
+            price_references: ['price_1'],
             taxes: [BetterTogether::Billing::ChargedTax.new(rate_ref: 'rate-gst', amount_cents: 50)])
   end
 end

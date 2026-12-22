@@ -44,7 +44,8 @@ RSpec.describe BetterTogether::Billing::Stripe::Adapter do
     let(:context) { BetterTogether::Billing::ProcessorContext.new(platform: BetterTogether::Platform.new, processor: :stripe) }
 
     it 'advertises checkout, catalog sync and lookups and the kinds it can look up' do
-      expect(adapter.capabilities).to contain_exactly(:checkout, :portal, :catalog_sync, :lookups, :refunds, :subscription_tax)
+      expect(adapter.capabilities).to contain_exactly(:checkout, :portal, :catalog_sync, :lookups, :refunds, :subscription_tax,
+                                                      :subscription_price_change)
       expect(adapter.lookup_kinds).to eq(%i[products prices])
     end
 
