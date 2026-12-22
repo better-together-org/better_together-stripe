@@ -10,7 +10,7 @@ module BetterTogether
 
         ENV_KEY = 'STRIPE_PRIVATE_KEY'
 
-        # stripe-ruby 21 takes no retry or timeout option per client (they are SDK-wide settings, default 2 retries), so
+        # stripe-ruby takes no retry or timeout option per client (they are SDK-wide settings, default 2 retries), so
         # `lookup:` is kept for the callers and a person-facing call is bounded by Errors.guard(timeout:) instead.
         def self.build(context, lookup: false)
           new(context).build(lookup:)

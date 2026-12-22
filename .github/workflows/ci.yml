@@ -175,6 +175,19 @@ jobs:
           echo "STRIPE_SIGNING_SECRET=$secret" >> "$GITHUB_ENV"
           echo "STRIPE_LIVE=1" >> "$GITHUB_ENV"
 
+      # The events API renders events in the account's default version; the CLI delivers them as an endpoint on the
+      # newest version would get them, which is what the specs replay.
+      - name: Capture webhook events on the current API version
+        if: env.STRIPE_LIVE == '1'
+        env:
+          STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_PRIVATE_KEY }}
+        run: |
+          capture="$RUNNER_TEMP/stripe-capture"
+          mkdir -p "$capture" && chmod 777 "$capture" && touch "$capture/events.jsonl" && chmod 666 "$capture/events.jsonl"
+          docker run -d -e STRIPE_API_KEY -v "$capture:/capture" --entrypoint /bin/sh stripe/stripe-cli:v1.55.17 \
+            -c 'exec stripe listen --latest --format JSON > /capture/events.jsonl'
+          echo "STRIPE_EVENT_CAPTURE=$capture/events.jsonl" >> "$GITHUB_ENV"
+
       - name: Run live Stripe specs
         if: env.STRIPE_LIVE == '1'
         env:
