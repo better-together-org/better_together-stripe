@@ -6,7 +6,7 @@ module BetterTogether
     module Stripe
       VERSION = BetterTogether::StripeGem::VERSION
       # Pinned so a Stripe account upgrade never changes behaviour under us. Move it deliberately, with the tests.
-      API_VERSION = '2026-11-18.endive'
+      API_VERSION = '2026-12-16.endive'
 
       # Registers once; a code reload calls this again and must not add a second entry.
       def self.register!
