@@ -92,7 +92,7 @@ PATH
   specs:
     better_together-stripe (0.1.0)
       better_together (>= 0.11.0)
-      pay (>= 13.4)
+      pay (>= 13.4, < 13.9)
       stripe (~> 21.0)
 
 GEM

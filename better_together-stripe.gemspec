@@ -20,7 +20,8 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'better_together', '>= 0.11.0'
-  spec.add_dependency 'pay', '>= 13.4'
+  # Pay 13.9 and later require stripe 22; lift this with the stripe pin below.
+  spec.add_dependency 'pay', '>= 13.4', '< 13.9'
   spec.add_dependency 'stripe', '~> 21.0'
   spec.metadata['rubygems_mfa_required'] = 'true'
 end
