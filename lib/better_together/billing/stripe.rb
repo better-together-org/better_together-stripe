@@ -10,8 +10,8 @@ require 'better_together/billing/stripe/railtie' if defined?(Rails::Railtie)
 
 # Loads the adapter and registers it. Safe to call again.
 def (BetterTogether::StripeGem).load_and_register!
-  %w[client errors catalog lookups customers charges tax_rates subscription_taxes renewal_order checkout payload_sanitizer
-     refunding portal events webhook_events webhook_endpoint
+  %w[client errors catalog lookups customers charges tax_rates subscription_taxes subscription_price renewal_order checkout
+     payload_sanitizer refunding portal events webhook_events webhook_endpoint
      adapter].each do |name|
     require "better_together/billing/stripe/#{name}"
   end
