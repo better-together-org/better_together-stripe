@@ -4,7 +4,7 @@
 # so the committed Gemfile.lock pins the CE gem to one commit and the specs run without a sibling checkout.
 # To work against a local CE checkout instead:  bundle config set local.better_together ../community-engine-rails
 # Moving CE_REF: update it, copy any Gemfile change from CE at that commit, run bundle lock, commit both files.
-CE_REF = '907af936bd9fc431d65980c87ebf63cf906c8711'
+CE_REF = 'f581ec8f73ad16f94d8ca0e643fe7244d515c9d5'
 
 source 'https://rubygems.org'
 git_source(:github) { |repo| "https://github.com/#{repo}.git" }
