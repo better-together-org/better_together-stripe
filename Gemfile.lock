@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/better-together-org/community-engine-rails.git
-  revision: 0f560107b8e3882e08189a0a1d94d821d39e97c5
-  ref: 0f560107b8e3882e08189a0a1d94d821d39e97c5
+  revision: 7217b2404bc4be6b3ff12da561ff9b4cb337a3b4
+  ref: 7217b2404bc4be6b3ff12da561ff9b4cb337a3b4
   specs:
     better_together (0.11.0)
       active_storage_svg_sanitizer
@@ -243,7 +243,7 @@ GEM
     bindex (0.8.1)
     binding_of_caller (2.0.0)
       debug_inspector (>= 1.2.0)
-    bootsnap (1.26.2)
+    bootsnap (1.27.1)
       msgpack (~> 1.5)
     bootstrap (5.3.8)
       popper_js (>= 2.11.8, < 3)
@@ -805,7 +805,7 @@ GEM
       ffi (>= 1.0.6)
       msgpack (>= 0.4.3)
       optimist (>= 3.0.0)
-    rdoc (8.1.0)
+    rdoc (8.2.0)
       erb
       prism (>= 1.6.0)
       rbs (>= 4.0.0)

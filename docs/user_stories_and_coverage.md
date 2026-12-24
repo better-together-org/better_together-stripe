@@ -93,3 +93,21 @@ Status: a spec name means done and green; `-` means not yet written; `C core UI`
 |---|---|---|---|---|---|---|
 | F1 | buyer | the checkout method step and order page with Stripe are axe clean and fit 320px | n/a | stripe_method_choice_spec | n/a | stripe_checkout_spec |
 | F2 | buyer | text the gem adds exists in en, es, fr and uk | - | n/a | n/a | n/a |
+
+## G. Card journeys in the billing browser suite
+
+`spec/e2e` runs Community Engine's billing browser suite with a card, through the screens a person uses. Story ids in this table are
+Community Engine's (`docs/billing/user_stories_and_coverage.md`). By default it runs on the local app against a Stripe TEST account
+(`STRIPE_LIVE=1`, events replayed). With `E2E_TARGET_URL` and `E2E_ACCOUNTS_FILE` it drives a test app listed in Community Engine's
+`spec/e2e/targets.yml`, which receives Stripe's webhooks itself. No card is typed unless the Stripe page is a test session.
+
+| Core stories | Journey | Spec |
+|---|---|---|
+| 1.2, 2.9, 4.1, 4.2, 4.3 | subscribe by card; tax (local), invoice and receipt PDFs, subscription in the account | card_checkout_spec |
+| 2.12 | a declined card, then another card on the same order | card_checkout_spec |
+| 4.4 | leave Stripe without paying, then cancel the order | card_checkout_spec |
+| 4.4 | cancel a card subscription at the period end and keep it after all | card_subscription_spec |
+| 4.5 | ask for another plan from the next period and withdraw it | card_subscription_spec |
+| 4.6 | open Stripe's portal to manage the card | card_subscription_spec |
+| 4.7, 4.8, 4.9 | ask for a refund, the steward approves, Stripe refunds the card | card_refund_spec |
+

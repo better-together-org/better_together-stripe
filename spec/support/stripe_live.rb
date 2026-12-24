@@ -77,9 +77,10 @@ module StripeLiveHelpers
   # Fills Stripe's hosted Checkout page with a test card and pays. The form lives in a Stripe frame; every wait is on the page.
   def pay_on_hosted_checkout(card: :ok, email: 'dev-buyer@example.test', name: 'Dev Buyer', shot: true)
     expect(page).to have_current_path(/checkout\.stripe\.com/, url: true, wait: 60), -> { "at #{page.current_url}" }
-    in_any_frame { find('#linkAuthentication-emailInput', wait: 1).set(email) } if email
     in_any_frame do
       find('[data-testid=payment-accordion-wrapper]', wait: 1)
+      # A customer Stripe already knows has the email filled in and no field for it.
+      find('#linkAuthentication-emailInput').set(email) if email && page.has_css?('#linkAuthentication-emailInput', wait: 1)
       page.execute_script("Array.from(document.querySelectorAll('*')).find(e => e.children.length === 0 && e.textContent.trim() === 'Card').click()")
     end
     in_any_frame do

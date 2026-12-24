@@ -90,11 +90,11 @@ jobs:
       # Hermetic specs never touch the network or a browser. The live Stripe specs skip themselves without test keys.
       - name: Run hermetic specs
         if: matrix.suite == 'hermetic'
-        run: bundle exec rspec spec --tag '~js' --tag '~feature' --tag '~system' --exclude-pattern 'spec/live/**/*_spec.rb'
+        run: bundle exec rspec spec --tag '~js' --tag '~feature' --tag '~system' --exclude-pattern 'spec/{live,e2e}/**/*_spec.rb'
 
       - name: Run browser specs
         if: matrix.suite == 'browser'
-        run: bundle exec rspec spec --tag js --tag feature --tag system --exclude-pattern 'spec/live/**/*_spec.rb'
+        run: bundle exec rspec spec --tag js --tag feature --tag system --exclude-pattern 'spec/{live,e2e}/**/*_spec.rb'
 
       - name: Keep browser artifacts on failure
         if: failure() && matrix.suite == 'browser'
@@ -110,7 +110,7 @@ jobs:
   stripe-live:
     name: Stripe live (advisory)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # One run at a time: every run reads the same account's event list.
     concurrency:
       group: stripe-live
@@ -191,8 +191,10 @@ jobs:
       - name: Run live Stripe specs
         if: env.STRIPE_LIVE == '1'
         env:
+          # Renewals on test clocks and waits on Stripe's events can pass the suite's 180s per browser example.
+          FEATURE_SPEC_ATTEMPT_TIMEOUT: "600"
           STRIPE_PRIVATE_KEY: ${{ secrets.STRIPE_TEST_PRIVATE_KEY }}
-        run: bundle exec rspec spec/live --format documentation
+        run: bundle exec rspec spec/live spec/e2e --format documentation
 
       - name: Keep browser artifacts on failure
         if: failure()
