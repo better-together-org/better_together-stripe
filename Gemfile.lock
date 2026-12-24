@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/better-together-org/community-engine-rails.git
-  revision: f581ec8f73ad16f94d8ca0e643fe7244d515c9d5
-  ref: f581ec8f73ad16f94d8ca0e643fe7244d515c9d5
+  revision: 7df82edd094db009168d9f9b29dcaa6da291d33c
+  ref: 7df82edd094db009168d9f9b29dcaa6da291d33c
   specs:
     better_together (0.11.0)
       active_storage_svg_sanitizer
