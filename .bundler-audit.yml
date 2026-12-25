@@ -1,7 +1,5 @@
-# Advisories ignored by `bundle exec bundler-audit check`.
+# Advisories accepted for now. Keep each with a reason and a review date.
 ignore:
-  # GHSA-6ggc-xqfj-9wpf (CVE-2026-152881) - css_parser: quadratic parsing time on an unclosed parenthesis
-  # TEMPORARY, added 2026-12-23: no patched version exists. Remove this entry as soon as one is released.
-  # Exposure: it comes with Community Engine, whose outgoing mail styles are parsed by premailer and can include
-  # inline styles that users wrote (event descriptions). See Community Engine's .bundler-audit.yml.
+  # GHSA-6ggc-xqfj-9wpf: css_parser (through premailer, a Community Engine dependency), no patched release yet
+  # (checked 2026-12-23). Remove when one ships; review by 2027-01-23.
   - GHSA-6ggc-xqfj-9wpf
