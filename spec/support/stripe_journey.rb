@@ -1,16 +1,7 @@
 # frozen_string_literal: true
 
-# Shared setup for browser journeys that sell through Stripe: Community Engine's fully configured billing platform
-# (Canadian geography, tax, agreements, a buyer and a steward) plus this gem's adapter registered, and plans that exist on Stripe.
-RSpec.shared_context 'with stripe as a payment method' do
-  include_context 'with a fully configured billing platform'
-
-  let(:stripe_adapter) { BetterTogether::Billing::Stripe::Adapter.new }
-
-  before do
-    BetterTogether::Billing.register_processor(:stripe, -> { stripe_adapter })
-  end
-
+# A plan sold through Stripe, for any spec that registers this gem's adapter.
+module StripeJourneyHelpers
   # A plan sold through Stripe. With `sync: true` core's own sync job runs inline and pushes it to the Stripe test account.
   def create_stripe_plan(name:, amount_cents:, currency: 'CAD', interval: 'month', sync: false)
     attributes = { processor: 'stripe', name:, listed: true, amount_cents:, currency:, billing_interval: interval,
@@ -27,4 +18,18 @@ RSpec.shared_context 'with stripe as a payment method' do
       ActiveJob::Base.queue_adapter = previous
     end
   end
+end
+
+# Shared setup for browser journeys that sell through Stripe: Community Engine's fully configured billing platform
+# (Canadian geography, tax, agreements, a buyer and a steward) plus this gem's adapter registered, and plans that exist on Stripe.
+RSpec.shared_context 'with stripe as a payment method' do
+  include_context 'with a fully configured billing platform'
+
+  let(:stripe_adapter) { BetterTogether::Billing::Stripe::Adapter.new }
+
+  before do
+    BetterTogether::Billing.register_processor(:stripe, -> { stripe_adapter })
+  end
+
+  include StripeJourneyHelpers
 end

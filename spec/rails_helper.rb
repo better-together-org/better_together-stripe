@@ -20,3 +20,4 @@ BetterTogether::StripeGem.load_and_register!
 require 'better_together/billing/rspec'
 require_relative 'support/stripe_live'
 require_relative 'support/stripe_journey'
+require_relative 'support/stripe_e2e'

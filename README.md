@@ -76,6 +76,10 @@ The stack mirrors Community Engine's: `docker-compose.yml` (PostGIS, Redis, the 
   With a live key, changes also need `LIVE=true`.
 - `bin/dc-run bash -c 'STRIPE_LIVE=1 bundle exec rspec spec/live'` drives a real browser on Stripe's hosted page against a TEST account.
   It pays on the hosted page, returns to the order, and runs renewals on Stripe test clocks.
+- `bin/dc-run bash -c 'STRIPE_LIVE=1 bundle exec rspec spec/e2e'` runs the card journeys on the local app. To drive a listed test app
+  instead, set `E2E_TARGET_URL` and `E2E_ACCOUNTS_FILE` (see Community Engine's `docs/billing/e2e_browser_suite.md`); no key is needed.
+  Set `FEATURE_SPEC_ATTEMPT_TIMEOUT=600` for the Stripe runs; renewals on test clocks can pass the default 180s.
+  A live run creates real test orders and subscriptions on that app, and its mail must be cleared afterwards.
 - `docs/user_stories_and_coverage.md` is the story matrix; `bin/check_stripe_matrix` keeps it honest.
 
 Two defects the browser found and this gem works around: core's Pay form lets Turbo follow a cross-origin redirect (needs `data-turbo=false`
