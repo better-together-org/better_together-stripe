@@ -1,5 +1,0 @@
-# Advisories accepted for now. Keep each with a reason and a review date.
-ignore:
-  # GHSA-6ggc-xqfj-9wpf: css_parser (through premailer, a Community Engine dependency), no patched release yet
-  # (checked 2026-12-23). Remove when one ships; review by 2027-01-23.
-  - GHSA-6ggc-xqfj-9wpf
