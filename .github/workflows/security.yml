@@ -23,11 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           show-progress: false
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
-      - run: bundle exec bundler-audit check --update
+      # Blocks only on findings this change introduces; see bin/ci-security-gate.
+      - run: bin/ci-security-gate --prefix "bundle exec" --scanners bundler-audit
 
   brakeman:
     name: Brakeman
@@ -36,12 +38,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           show-progress: false
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
       # An engine, not a Rails app, so the scan is forced over the whole tree.
-      - run: bundle exec brakeman --quiet --no-pager -w2 --force-scan --path .
+      # Blocks only on findings this change introduces; see bin/ci-security-gate.
+      - run: bin/ci-security-gate --prefix "bundle exec" --scanners brakeman --brakeman-args="-w2 --force-scan"
 
   codeql:
     name: CodeQL
