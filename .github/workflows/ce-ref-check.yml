@@ -19,6 +19,11 @@ env:
   REDIS_URL: "redis://localhost:6379/0"
   BT_BILLING_ENABLED: "true"
 
+# Cancel a superseded run when a pull request gets new commits. Other events never cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   how-far-behind:
     name: How far behind is CE_REF
